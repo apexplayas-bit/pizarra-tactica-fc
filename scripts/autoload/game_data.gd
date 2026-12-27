@@ -130,6 +130,7 @@ const TACTICS := {
 }
 
 const APP_VERSION := "1.0.0"
+const DEFAULT_UPDATE_REPO := "apexplayas-bit/pizarra-tactica-fc"
 
 var leagues: Array[Dictionary] = []
 var clubs: Dictionary = {} # club_id -> Dictionary
@@ -143,7 +144,7 @@ var user_settings: Dictionary = {
 	"crowd_vol": 0.75,
 	"show_radar": true,
 	"camera_mode": "tv_clasica",
-	"update_repo": "",
+	"update_repo": DEFAULT_UPDATE_REPO,
 	"custom_club": {
 		"name": "Atlético Pizarra FC",
 		"short": "APZ",
