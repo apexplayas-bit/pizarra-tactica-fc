@@ -3225,30 +3225,38 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 				return
 	elif not my_team_has_ball:
 		if not press_pair.is_empty() and press_pair[0] == p:
-			# Intercept predicted position for loose balls, or press ball carrier goal-side
+			# Aggressive 1st presser: close straight down on loose ball or idle ball carrier
 			if ball.owner_player == null:
-				target_pos = ball.position + Vector3(ball.velocity.x, 0.0, ball.velocity.z) * 0.22
+				target_pos = ball.position + Vector3(ball.velocity.x, 0.0, ball.velocity.z) * 0.25
 			else:
-				var own_goal := Vector3(-attack_dir * PITCH_HALF_X, 0.0, 0.0)
-				target_pos = ball.position.lerp(own_goal, 0.07)
+				target_pos = ball.position
 			target_pos.y = 0.0
-			speed = p.get_effective_move_speed() * 0.98 * ai_spd_mult
-			p.is_sprinting = p.position.distance_to(target_pos) > 4.2
-			if p.is_sprinting:
-				speed = p.get_effective_sprint_speed() * 0.92 * ai_spd_mult
-			if ball.owner_player != null and ball.owner_player.team_id != p.team_id and p.position.distance_to(ball.position) < 2.0:
-				var tackle_rate := float(diff_params.get("ai_tackle", 0.85)) if p.team_id == 1 else 0.9
-				if randf() < delta * 2.2 * tackle_rate:
-					_attempt_tackle(p, randf() < 0.20)
+			speed = p.get_effective_sprint_speed() * 0.94 * ai_spd_mult
+			p.is_sprinting = p.position.distance_to(target_pos) > 3.2
+			if ball.owner_player != null and ball.owner_player.team_id != p.team_id and p.position.distance_to(ball.position) < 2.45:
+				var tackle_rate := float(diff_params.get("ai_tackle", 0.95)) if p.team_id == 1 else 0.95
+				if randf() < delta * 4.5 * tackle_rate:
+					_attempt_tackle(p, randf() < 0.18)
 		elif press_pair.size() > 1 and press_pair[1] == p:
 			var own_goal := Vector3(-attack_dir * PITCH_HALF_X, 0.0, 0.0)
-			target_pos = ball.position.lerp(own_goal, 0.24)
+			target_pos = ball.position.lerp(own_goal, 0.14)
 			target_pos.y = 0.0
-			speed = p.get_effective_move_speed() * 0.90 * ai_spd_mult
+			speed = p.get_effective_move_speed() * 0.95 * ai_spd_mult
+			p.is_sprinting = p.position.distance_to(target_pos) > 5.5
+		else:
+			# Dynamic covering drift so defenders always track lanes
+			var phase_d: float = float(Time.get_ticks_msec()) * 0.0011 + float(p.player_number) * 1.7
+			target_pos += Vector3(sin(phase_d) * 1.8, 0.0, cos(phase_d * 0.8) * 2.2)
 	else:
-		if p.tactical_role in ["ST", "LW", "RW", "CAM"] and p.position.distance_to(target_pos) > 5.5:
+		# Teammates constantly open space & make diagonal attacking runs even when user stands still
+		var phase_a: float = float(Time.get_ticks_msec()) * 0.00125 + float(p.player_number) * 1.9
+		if p.tactical_role in ["ST", "LW", "RW", "CAM"]:
+			target_pos += Vector3(attack_dir * (1.8 + sin(phase_a) * 3.0), 0.0, cos(phase_a * 0.9) * 3.2)
 			speed = p.get_effective_sprint_speed() * 0.90 * ai_spd_mult
-			p.is_sprinting = p.stamina > 0.25
+			p.is_sprinting = p.position.distance_to(target_pos) > 4.5 and p.stamina > 0.25
+		elif p.tactical_role in ["CM", "CDM", "LM", "RM"]:
+			target_pos += Vector3(sin(phase_a * 0.9) * 2.4, 0.0, cos(phase_a) * 2.8)
+			speed = p.get_effective_move_speed() * 0.92 * ai_spd_mult
 
 	var sep := Vector3.ZERO
 	for other in players:
@@ -3462,33 +3470,40 @@ func _find_nearest_player(list: Array[Footballer3D], pos: Vector3, exclude_gk :=
 func _find_best_pass_target(passer: Footballer3D, aim_dir: Vector3, allow_long := false, check_lane := false) -> Footballer3D:
 	var list := home_players if passer.team_id == 0 else away_players
 	var attack_dir := 1.0 if passer.team_id == 0 else -1.0
-	var max_dist := 45.0 if allow_long else 36.0
+	var max_dist := 48.0 if allow_long else 40.0
 	var best: Footballer3D = null
 	var best_score := -999.0
+	var fallback_best: Footballer3D = null
+	var fallback_d := 9999.0
 	for p in list:
 		if p == passer or p.is_goalkeeper or p.is_sent_off:
 			continue
 		var to_p := p.position - passer.position
 		to_p.y = 0
 		var dist := to_p.length()
-		if dist < 2.5 or dist > max_dist:
+		if dist < 2.2 or dist > max_dist:
 			continue
+		# Track closest safe 360° fallback teammate for assisted passing
+		var opp_d_fb := _get_nearest_opponent_dist(p.position, passer.team_id)
+		var eff_d := dist - clampf(opp_d_fb * 0.65, 0.0, 4.0)
+		if eff_d < fallback_d:
+			fallback_d = eff_d
+			fallback_best = p
 		var dot := to_p.normalized().dot(aim_dir.normalized())
-		if dot < -0.15:
+		if dot < -0.25:
 			continue
-		var sc := dot * 2.5 - dist * (0.016 if allow_long else 0.024)
-		# Small bonus for progressive attacking passes
-		if (p.position.x - passer.position.x) * attack_dir > 2.5:
-			sc += 0.25
+		var sc := dot * 2.6 - dist * (0.015 if allow_long else 0.022)
+		if (p.position.x - passer.position.x) * attack_dir > 2.0:
+			sc += 0.35
 		if check_lane:
 			var opp_d := _get_nearest_opponent_dist(p.position, passer.team_id)
-			sc += clampf(opp_d * 0.14, 0.0, 0.95)
-			if _is_lane_blocked(passer.position, p.position, passer.team_id, 1.55):
-				sc -= 1.65
+			sc += clampf(opp_d * 0.16, 0.0, 1.1)
+			if _is_lane_blocked(passer.position, p.position, passer.team_id, 1.45):
+				sc -= 1.45
 		if sc > best_score:
 			best_score = sc
 			best = p
-	return best
+	return best if best != null else fallback_best
 
 
 func _spawn_goal_confetti(goal_x: float, primary_col: Color, accent_col: Color) -> void:

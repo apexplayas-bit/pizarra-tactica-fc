@@ -383,16 +383,20 @@ func _build_glb_character(
 				skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
 				skin_m.roughness = 0.62
 				mesh_inst.set_surface_override_material(0, skin_m)
-		# Surface 1: Clean full-coverage club jersey (solid primary w/ subtle fabric roughness; avoids torn Mixamo UV seam bands)
+		# Surface 1: Smooth matte woven club jersey (no rim-light facet patches across shoulders)
 		if surf_cnt > 1:
-			var j_col := Color(0.14, 0.82, 0.44) if is_goalkeeper else primary
-			var mat_jersey := _make_stylized_mat(j_col, 0.66, false, 0.16)
+			var j_col := Color(0.14, 0.78, 0.42) if is_goalkeeper else primary
+			var mat_jersey := StandardMaterial3D.new()
+			mat_jersey.albedo_color = j_col
+			mat_jersey.roughness = 0.84
+			mat_jersey.metallic = 0.0
+			mat_jersey.rim_enabled = false
 			mat_jersey.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_jersey.vertex_color_use_as_albedo = false
 			mat_jersey.cull_mode = BaseMaterial3D.CULL_BACK
 			mat_jersey.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(1, mat_jersey)
-		# Surface 2: Shorts (use authentic club shorts color from kit sheets when available)
+		# Surface 2: Shorts (authentic club shorts color, smooth matte)
 		if surf_cnt > 2:
 			var shorts_col := secondary.darkened(0.06) if secondary.get_luminance() > 0.25 else primary.darkened(0.18)
 			if is_goalkeeper:
@@ -401,16 +405,24 @@ func _build_glb_character(
 				var _sh_hex := str(GameData.get_club(club_id).get("shorts", ""))
 				if not _sh_hex.is_empty():
 					shorts_col = Color(_sh_hex)
-			var mat_shorts := _make_stylized_mat(shorts_col, 0.72, false, 0.12)
+			var mat_shorts := StandardMaterial3D.new()
+			mat_shorts.albedo_color = shorts_col
+			mat_shorts.roughness = 0.86
+			mat_shorts.metallic = 0.0
+			mat_shorts.rim_enabled = false
 			mat_shorts.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_shorts.vertex_color_use_as_albedo = false
 			mat_shorts.cull_mode = BaseMaterial3D.CULL_BACK
 			mat_shorts.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(2, mat_shorts)
-		# Surface 3: High socks
+		# Surface 3: High socks (smooth matte)
 		if surf_cnt > 3:
-			var sock_col := Color(0.12, 0.72, 0.38) if is_goalkeeper else primary
-			var mat_socks := _make_stylized_mat(sock_col, 0.74, false, 0.10)
+			var sock_col := Color(0.12, 0.70, 0.36) if is_goalkeeper else primary
+			var mat_socks := StandardMaterial3D.new()
+			mat_socks.albedo_color = sock_col
+			mat_socks.roughness = 0.88
+			mat_socks.metallic = 0.0
+			mat_socks.rim_enabled = false
 			mat_socks.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_socks.vertex_color_use_as_albedo = false
 			mat_socks.cull_mode = BaseMaterial3D.CULL_BACK
@@ -418,11 +430,11 @@ func _build_glb_character(
 			mesh_inst.set_surface_override_material(3, mat_socks)
 		# Surface 4: Modern cleats
 		if surf_cnt > 4:
-			var mat_boots := _make_stylized_mat(boot_col, 0.28, false, 0.22)
-			mat_boots.metallic = 0.14
+			var mat_boots := _make_stylized_mat(boot_col, 0.30, false, 0.12)
+			mat_boots.metallic = 0.12
 			mesh_inst.set_surface_override_material(4, mat_boots)
 
-	# Cache bone indices & attach real club crest + jersey numbers to Spine
+	# Cache bone indices & attach clean flush back jersey number to Spine
 	if _skel != null:
 		_b_hips = _skel.find_bone("Hips")
 		_b_spine = _skel.find_bone("Spine")
@@ -441,56 +453,29 @@ func _build_glb_character(
 		spine_att.bone_name = "Spine"
 		_skel.add_child(spine_att)
 
-		# Compensate Armature's 0.01 cm->m scale so chest/back decals use normal meters
+		# Compensate Armature's 0.01 cm->m scale so back number sits cleanly in meters
 		var decal_root := Node3D.new()
 		decal_root.scale = Vector3(100.0, 100.0, 100.0)
 		spine_att.add_child(decal_root)
 
 		var num_col := Color(0.98, 0.99, 1.0) if primary.get_luminance() < 0.56 else Color(0.08, 0.11, 0.17)
 
-		# Real club crest PNG on left chest
-		var crest_path := "res://assets/club_crests/%s.png" % club_id
-		if not club_id.is_empty() and ResourceLoader.exists(crest_path):
-			var c_tex := load(crest_path) as Texture2D
-			if c_tex != null:
-				var crest_m := MeshInstance3D.new()
-				var cq := QuadMesh.new()
-				cq.size = Vector2(0.085, 0.085)
-				crest_m.mesh = cq
-				var cmat := StandardMaterial3D.new()
-				cmat.albedo_texture = c_tex
-				cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				cmat.roughness = 0.45
-				crest_m.material_override = cmat
-				crest_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				crest_m.position = Vector3(0.075, -0.02, 0.145)
-				decal_root.add_child(crest_m)
-
-		# Front chest number
-		_front_num_lbl = Label3D.new()
-		_front_num_lbl.font_size = 44
-		_front_num_lbl.outline_size = 5
-		_front_num_lbl.modulate = num_col
-		_front_num_lbl.pixel_size = 0.0022
-		_front_num_lbl.position = Vector3(-0.068, -0.02, 0.145)
-		decal_root.add_child(_front_num_lbl)
-
-		# Back jersey number & surname
+		# Clean back jersey number & surname (removed flat floating chest quad that clipped the torso)
 		_back_num_lbl = Label3D.new()
-		_back_num_lbl.font_size = 76
-		_back_num_lbl.outline_size = 8
+		_back_num_lbl.font_size = 64
+		_back_num_lbl.outline_size = 6
 		_back_num_lbl.modulate = num_col
-		_back_num_lbl.pixel_size = 0.0036
-		_back_num_lbl.position = Vector3(0.0, -0.10, -0.142)
+		_back_num_lbl.pixel_size = 0.0032
+		_back_num_lbl.position = Vector3(0.0, -0.09, -0.158)
 		_back_num_lbl.rotation_degrees = Vector3(0, 180, 0)
 		decal_root.add_child(_back_num_lbl)
 
 		_back_name_lbl = Label3D.new()
-		_back_name_lbl.font_size = 32
-		_back_name_lbl.outline_size = 5
+		_back_name_lbl.font_size = 26
+		_back_name_lbl.outline_size = 4
 		_back_name_lbl.modulate = num_col
-		_back_name_lbl.pixel_size = 0.0024
-		_back_name_lbl.position = Vector3(0.0, 0.04, -0.142)
+		_back_name_lbl.pixel_size = 0.0021
+		_back_name_lbl.position = Vector3(0.0, 0.04, -0.158)
 		_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
 		decal_root.add_child(_back_name_lbl)
 		_refresh_back_labels()
@@ -1336,30 +1321,18 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		_add_bone_rot(_b_l_arm, Vector3(arm_pump, 0.0, -0.08))
 		_add_bone_rot(_b_r_arm, Vector3(-arm_pump, 0.0, 0.08))
 	else:
-		# 7. Alive Athletic Idle / Active Goalkeeper Shot-Stopping Stance (zero stiff mannequins!)
+		# 7. Clean Upright Athletic Idle / Goalkeeper Ready Stance (zero twisted Mixamo bone axes!)
 		_set_clean_glb_pose("walk", 0.0)
-		var bounce := absf(sin(_idle_phase * (1.8 if is_goalkeeper else 1.1))) * (0.042 if is_goalkeeper else 0.020)
-		var sway := sin(_idle_phase * (1.3 if is_goalkeeper else 0.72)) * (0.055 if is_goalkeeper else 0.032)
-		var head_scan := sin(_idle_phase * 0.55) * 0.22
-		var gk_crouch := -0.09 if is_goalkeeper else 0.0
+		var bounce := absf(sin(_idle_phase * (1.7 if is_goalkeeper else 1.05))) * (0.028 if is_goalkeeper else 0.015)
+		var gk_crouch := -0.05 if is_goalkeeper else 0.0
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + bounce, minf(1.0, delta * 10.0))
-		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, sway, minf(1.0, delta * 10.0))
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 12.0))
 		if is_goalkeeper:
-			var arm_wave := sin(_idle_phase * 2.4) * 0.10
-			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.15, minf(1.0, delta * 8.0))
-			_add_bone_rot(_b_spine, Vector3(0.12, sway * 0.5, 0.0))
-			_add_bone_rot(_b_head, Vector3(-0.08, head_scan * 0.7, 0.0))
-			_add_bone_rot(_b_l_arm, Vector3(-0.42 + arm_wave, 0.0, -0.46 - arm_wave * 0.5))
-			_add_bone_rot(_b_r_arm, Vector3(-0.42 - arm_wave, 0.0, 0.46 + arm_wave * 0.5))
-			_add_bone_rot(_b_l_fore, Vector3(-0.62, 0.0, 0.0))
-			_add_bone_rot(_b_r_fore, Vector3(-0.62, 0.0, 0.0))
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.06, minf(1.0, delta * 10.0))
+			_add_bone_rot(_b_spine, Vector3(0.06, 0.0, 0.0))
 		else:
-			var arm_sway := sin(_idle_phase * 1.15) * 0.08
-			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.03, minf(1.0, delta * 10.0))
-			_add_bone_rot(_b_spine, Vector3(0.03 + bounce * 0.8, sway * 0.7, 0.0))
-			_add_bone_rot(_b_head, Vector3(0.0, head_scan, 0.0))
-			_add_bone_rot(_b_l_arm, Vector3(arm_sway, 0.0, -0.10 - bounce))
-			_add_bone_rot(_b_r_arm, Vector3(-arm_sway, 0.0, 0.10 + bounce))
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.02, minf(1.0, delta * 10.0))
+			_add_bone_rot(_b_spine, Vector3(0.02 + bounce * 0.5, 0.0, 0.0))
 
 	# 8. Kick / Pass / Power Shot bounded anatomical overlay with opposite-arm counterbalance
 	if _kick_timer > 0.0:
