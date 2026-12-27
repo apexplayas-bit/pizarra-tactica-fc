@@ -1940,7 +1940,11 @@ func _build_continental_groups_view(sv: VBoxContainer, comp_title: String, regio
 	sv.add_child(sub_lbl)
 
 	# Build authentic 32-team pool from real clubs in that confederation
-	var allowed_lgs: Array[String] = ["BR", "AR", "EC", "CO", "UY", "PE", "VE"] if is_lib else ["ES", "EN", "IT", "DE", "FR", "PT", "NL", "TR", "RU", "PL"]
+	var allowed_lgs: Array[String] = []
+	if is_lib:
+		allowed_lgs = ["BR", "AR", "EC", "CO", "UY", "PE", "VE"]
+	else:
+		allowed_lgs = ["ES", "EN", "IT", "DE", "FR", "PT", "NL", "TR", "RU", "PL"]
 	var pool: Array[Dictionary] = []
 	var my_club := GameData.get_club(CareerManager.club_id)
 	if not my_club.is_empty():

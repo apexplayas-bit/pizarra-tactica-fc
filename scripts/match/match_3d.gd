@@ -3348,11 +3348,11 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 			p.is_sprinting = p.position.distance_to(target_pos) > 5.5
 		else:
 			# Dynamic covering drift so defenders always track lanes
-			var phase_d: float = float(Time.get_ticks_msec()) * 0.0011 + float(p.player_number) * 1.7
+			var phase_d: float = float(Time.get_ticks_msec()) * 0.0011 + float(p.jersey_number) * 1.7
 			target_pos += Vector3(sin(phase_d) * 1.8, 0.0, cos(phase_d * 0.8) * 2.2)
 	else:
 		# Teammates constantly open space & make diagonal attacking runs even when user stands still
-		var phase_a: float = float(Time.get_ticks_msec()) * 0.00125 + float(p.player_number) * 1.9
+		var phase_a: float = float(Time.get_ticks_msec()) * 0.00125 + float(p.jersey_number) * 1.9
 		if p.tactical_role in ["ST", "LW", "RW", "CAM"]:
 			target_pos += Vector3(attack_dir * (1.8 + sin(phase_a) * 3.0), 0.0, cos(phase_a * 0.9) * 3.2)
 			speed = p.get_effective_sprint_speed() * 0.90 * ai_spd_mult
