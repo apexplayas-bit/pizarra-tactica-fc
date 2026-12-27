@@ -496,9 +496,9 @@ func _build_tab_inicio(parent: Control) -> void:
 	c_lbl.text = comp_str.to_upper()
 	UiTheme.style_heading(c_lbl, 12, Color.WHITE)
 	mc_hdr.add_child(c_lbl)
-	var logo_p := UiTheme.get_competition_logo_path(comp_str, lid_str)
+	var logo_p := _local_comp_logo_path(comp_str, lid_str)
 	if not logo_p.is_empty():
-		mc_hdr.add_child(UiTheme.create_comp_logo(logo_p, 28, true))
+		mc_hdr.add_child(_local_make_comp_logo(logo_p, 28))
 
 	# Crests VS Row
 	var vs_row := HBoxContainer.new()
@@ -678,10 +678,11 @@ func _build_tab_inicio(parent: Control) -> void:
 	var nt_row := HBoxContainer.new()
 	nt_row.add_theme_constant_override("separation", 8)
 	mv.add_child(nt_row)
-	if not CareerManager.national_team_id.is_empty():
-		var nt_c := GameData.get_club(CareerManager.national_team_id)
+	var cur_nt_id := _safe_nt_id()
+	if not cur_nt_id.is_empty() and GameData.clubs.has(cur_nt_id):
+		var nt_c := GameData.get_club(cur_nt_id)
 		nt_row.add_child(UiTheme.create_club_badge(nt_c, 26))
-		var nt_comp := CareerManager.get_national_tournament_name()
+		var nt_comp := _safe_nt_comp()
 		var nt_lbl := Label.new()
 		nt_lbl.text = "%s (%s) • %s" % [str(nt_c.get("name", "")), str(nt_c.get("confederation", "")), nt_comp]
 		nt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -697,10 +698,10 @@ func _build_tab_inicio(parent: Control) -> void:
 		b_nt_play.add_theme_color_override("font_color", Color(0.05, 0.07, 0.12))
 		b_nt_play.pressed.connect(func() -> void:
 			AudioManager.play_sfx("confirm")
-			var rival_id := CareerManager.get_national_rival_id()
+			var rival_id := _safe_nt_rival()
 			GameData.match_config = {
 				"mode": "exhibition",
-				"home_id": CareerManager.national_team_id,
+				"home_id": cur_nt_id,
 				"away_id": rival_id,
 				"weather": "soleado",
 				"duration_sec": float(GameData.user_settings.get("duration_sec", 120.0)),
@@ -1613,9 +1614,18 @@ func _open_national_callup_modal() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	sc.add_child(grid)
 
-	for nt in GameData.get_national_teams():
+	var nt_items: Array[Dictionary] = _safe_nt_list()
+	if nt_items.is_empty():
+		var msg := Label.new()
+		msg.text = "Reinicia la app completamente una vez para activar las 16 selecciones nacionales y sus banderas."
+		msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(msg, 13, UiTheme.COL_GOLD)
+		vb.add_child(msg)
+
+	for nt in nt_items:
 		var nt_id := str(nt.get("id", ""))
-		var is_cur := (nt_id == CareerManager.national_team_id)
+		var is_cur := (nt_id == _safe_nt_id())
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.07, 0.12, 0.20, 0.94), UiTheme.COL_GOLD if is_cur else Color(0.24, 0.36, 0.48, 0.7), 10, 8, 8, 2 if is_cur else 1))
@@ -1650,7 +1660,7 @@ func _open_national_callup_modal() -> void:
 		var id_copy := nt_id
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("confirm")
-			CareerManager.accept_national_team(id_copy)
+			_safe_accept_nt(id_copy)
 			overlay.queue_free()
 			_rebuild_screen()
 		)
@@ -1665,3 +1675,70 @@ func _open_national_callup_modal() -> void:
 		overlay.queue_free()
 	)
 	vb.add_child(btn_close)
+
+
+func _local_comp_logo_path(comp_name: String, league_id: String = "") -> String:
+	var low := comp_name.to_lower()
+	if low.find("champions") != -1:
+		return "res://assets/crests/intl_ucl.png"
+	if low.find("europa") != -1:
+		return "res://assets/crests/intl_uel.png"
+	if low.find("libertadores") != -1:
+		return "res://assets/crests/intl_lib.png"
+	if low.find("sudamericana") != -1:
+		return "res://assets/crests/intl_sud.png"
+	if low.find("concacaf") != -1:
+		return "res://assets/crests/intl_ccc.png"
+	if low.find("mundial") != -1:
+		return "res://assets/crests/intl_cwc.png"
+	if not league_id.is_empty():
+		var lp := "res://assets/crests/league_%s.png" % league_id
+		if ResourceLoader.exists(lp):
+			return lp
+	return ""
+
+
+func _local_make_comp_logo(res_path: String, px_size: int = 28) -> Control:
+	var holder := PanelContainer.new()
+	holder.custom_minimum_size = Vector2(px_size, px_size)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.95, 0.97, 1.0, 0.94), Color(0.75, 0.84, 0.95, 0.45), 6, 3, 3, 1))
+	if not res_path.is_empty() and ResourceLoader.exists(res_path):
+		var tex := load(res_path) as Texture2D
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(px_size - 6, px_size - 6)
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(tr)
+	return holder
+
+
+func _safe_nt_list() -> Array[Dictionary]:
+	if GameData.has_method("get_national_teams"):
+		return GameData.call("get_national_teams")
+	return []
+
+
+func _safe_nt_id() -> String:
+	var v: Variant = CareerManager.get("national_team_id")
+	return str(v) if v != null else ""
+
+
+func _safe_nt_comp() -> String:
+	if CareerManager.has_method("get_national_tournament_name"):
+		return str(CareerManager.call("get_national_tournament_name"))
+	return "Copa del Mundo"
+
+
+func _safe_nt_rival() -> String:
+	if CareerManager.has_method("get_national_rival_id"):
+		return str(CareerManager.call("get_national_rival_id"))
+	return "NT_01"
+
+
+func _safe_accept_nt(nt_id: String) -> void:
+	if CareerManager.has_method("accept_national_team"):
+		CareerManager.call("accept_national_team", nt_id)
