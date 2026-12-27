@@ -1,5 +1,5 @@
 extends Control
-## Sleek Sports-Broadcast Main Menu for Pizarra Táctica FC.
+## Clean, modern EA SPORTS FC Mobile-inspired Main Menu for Pizarra Táctica FC.
 
 var _btn_mute: Button
 var _diff_pill_lbl: Label
@@ -25,44 +25,56 @@ func _build_ui() -> void:
 		bg.texture = load("res://assets/ui/menu_stadium_bg.png")
 	add_child(bg)
 
-	# Deep sports-broadcast gradient tint overlay
+	# Sleek dark sports gradient tint
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.025, 0.048, 0.095, 0.78)
+	dim.color = Color(0.02, 0.045, 0.09, 0.80)
 	add_child(dim)
 
-	# Subtle top emerald accent bar
+	# Top emerald accent line
 	var top_line := ColorRect.new()
 	top_line.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top_line.custom_minimum_size = Vector2(0, 4)
 	top_line.color = UiTheme.COL_ACCENT
 	add_child(top_line)
 
-	# Safe-margin root
+	# Responsive safe-area margin
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 32)
-	margin.add_theme_constant_override("margin_right", 32)
-	margin.add_theme_constant_override("margin_top", 22)
+	margin.add_theme_constant_override("margin_left", 28)
+	margin.add_theme_constant_override("margin_right", 28)
+	margin.add_theme_constant_override("margin_top", 18)
 	margin.add_theme_constant_override("margin_bottom", 20)
 	add_child(margin)
 
 	var root_v := VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 16)
+	root_v.add_theme_constant_override("separation", 18)
 	margin.add_child(root_v)
 
-	# Top broadcast header bar
+	# --- TOP BAR (Clean, minimal, touch-friendly) ---
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	root_v.add_child(top)
 
-	var tag := PanelContainer.new()
-	UiTheme.style_pill(tag, UiTheme.COL_ACCENT)
-	top.add_child(tag)
-	var tag_lbl := Label.new()
-	tag_lbl.text = "10 LIGAS  •  209 CLUBES  •  EDICIÓN BROADCAST 3D"
-	UiTheme.style_heading(tag_lbl, 13, UiTheme.COL_ACCENT)
-	tag.add_child(tag_lbl)
+	var brand_v := VBoxContainer.new()
+	brand_v.add_theme_constant_override("separation", 0)
+	top.add_child(brand_v)
+
+	var title := Label.new()
+	title.text = "PIZARRA TÁCTICA FC"
+	UiTheme.style_heading(title, 28, Color.WHITE)
+	UiTheme.add_text_outline(title, 3)
+	brand_v.add_child(title)
+
+	var ver_sub := Label.new()
+	var v_str := GameData.get_effective_version()
+	ver_sub.text = "10 LIGAS REALES  •  209 CLUBES  •  v%s%s" % [v_str, " OTA" if not GameData.active_ota_version.is_empty() else ""]
+	UiTheme.style_heading(ver_sub, 11, UiTheme.COL_ACCENT)
+	brand_v.add_child(ver_sub)
+
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
 
 	var diff_pill := PanelContainer.new()
 	UiTheme.style_pill(diff_pill, UiTheme.COL_GOLD)
@@ -72,13 +84,9 @@ func _build_ui() -> void:
 	UiTheme.style_heading(_diff_pill_lbl, 13, UiTheme.COL_GOLD)
 	diff_pill.add_child(_diff_pill_lbl)
 
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(sp)
-
 	var btn_cfg := Button.new()
 	btn_cfg.text = "⚙ Ajustes"
-	btn_cfg.custom_minimum_size = Vector2(116, 38)
+	btn_cfg.custom_minimum_size = Vector2(124, 44)
 	btn_cfg.pressed.connect(func() -> void:
 		AudioManager.play_sfx("click")
 		UiTheme.build_settings_modal(self, _refresh_diff_pill)
@@ -86,251 +94,194 @@ func _build_ui() -> void:
 	top.add_child(btn_cfg)
 
 	_btn_mute = Button.new()
-	_btn_mute.text = "🔇 Silencio" if AudioManager.muted else "🔊 Sonido"
-	_btn_mute.custom_minimum_size = Vector2(116, 38)
+	_btn_mute.text = "🔇" if AudioManager.muted else "🔊"
+	_btn_mute.custom_minimum_size = Vector2(52, 44)
 	_btn_mute.pressed.connect(func() -> void:
 		var m := AudioManager.toggle_mute()
-		_btn_mute.text = "🔇 Silencio" if m else "🔊 Sonido"
+		_btn_mute.text = "🔇" if m else "🔊"
 	)
 	top.add_child(_btn_mute)
 
-	# Center Split
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 28)
-	root_v.add_child(body)
+	# --- MAIN HUB GRID (FC Mobile style: 1 Hero Play Card + 2x2 Mode Tiles) ---
+	var hub := HBoxContainer.new()
+	hub.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hub.add_theme_constant_override("separation", 18)
+	root_v.add_child(hub)
 
-	# Left Column: Brand Title + Mode Cards
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.32
-	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	left.add_theme_constant_override("separation", 12)
-	body.add_child(left)
-
-	var kicker := Label.new()
-	kicker.text = "SIMULADOR TÁCTICO DE FÚTBOL"
-	UiTheme.style_heading(kicker, 13, UiTheme.COL_ACCENT)
-	left.add_child(kicker)
-
-	var title := Label.new()
-	title.text = "PIZARRA TÁCTICA FC"
-	UiTheme.style_heading(title, 48, Color.WHITE)
-	UiTheme.add_text_outline(title, 4)
-	left.add_child(title)
-
-	var sub := Label.new()
-	sub.text = "Dirige tu club en ligas, copas y torneos continentales o salta directo a partidos 3D con clima dinámico."
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.add_theme_font_size_override("font_size", 16)
-	sub.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
-	left.add_child(sub)
-
-	var sp_sm := Control.new()
-	sp_sm.custom_minimum_size = Vector2(0, 4)
-	left.add_child(sp_sm)
-
-	# Career Mode Card
-	var career_title := "MODO CARRERA DT"
-	var career_desc := "Negocia fichajes y cesiones, entrena tu plantilla, desarrolla la cantera y conquista títulos."
-	if CareerManager.has_career:
-		var active_c := GameData.get_club(CareerManager.club_id)
-		career_title = "CONTINUAR CARRERA — %s" % str(active_c["name"]).to_upper()
-		career_desc = "Temporada %d  •  Jornada %d/%d  •  Presupuesto $%.1fM" % [
-			CareerManager.season,
-			mini(CareerManager.matchday, CareerManager.total_matchdays),
-			CareerManager.total_matchdays,
-			CareerManager.budget,
-		]
-	var btn_career := _make_mode_card(career_title, career_desc, "DT", UiTheme.COL_ACCENT, true)
-	btn_career.pressed.connect(func() -> void:
-		AudioManager.play_sfx("confirm")
-		get_tree().change_scene_to_file("res://scenes/career_hub.tscn")
-	)
-	left.add_child(btn_career)
-
-	# Exhibition Card
-	var btn_exh := _make_mode_card(
-		"PARTIDO DE EXHIBICIÓN 3D",
-		"209 clubes con escudos únicos, 6 climas, 4 dificultades, Modo Leyenda y Modo Espectador.",
-		"3D",
-		UiTheme.COL_GOLD,
-		false
-	)
-	btn_exh.pressed.connect(func() -> void:
+	# LEFT HERO CARD: Quick 3D Match / Featured Club
+	var feat_club := GameData.get_club(CareerManager.club_id) if CareerManager.has_career else GameData.get_club("EC_01")
+	var hero_btn := _make_hero_play_card(feat_club)
+	hero_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hero_btn.size_flags_stretch_ratio = 0.92
+	hero_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("confirm")
 		get_tree().change_scene_to_file("res://scenes/exhibition_setup.tscn")
 	)
-	left.add_child(btn_exh)
+	hub.add_child(hero_btn)
 
-	# Bottom compact row for Skill Drills & Extra Modes (if available)
-	var sub_modes := HBoxContainer.new()
-	sub_modes.add_theme_constant_override("separation", 12)
-	left.add_child(sub_modes)
+	# RIGHT 2x2 TILE GRID: Career, Drills, Extra Modes, Settings/OTA
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.size_flags_stretch_ratio = 1.38
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 16)
+	hub.add_child(grid)
 
-	var btn_drills := _make_compact_card(
-		"PRUEBAS DE HABILIDAD",
-		"Tiros, slalom, pases y tiros libres",
-		UiTheme.COL_INFO
+	# Tile 1: Career Mode
+	var car_title := "MODO CARRERA"
+	var car_sub := "Dirige tu club, ficha jugadores y gana títulos"
+	if CareerManager.has_career:
+		var ac := GameData.get_club(CareerManager.club_id)
+		car_title = "CONTINUAR CARRERA"
+		car_sub = "%s • T%d J%d • $%.1fM" % [str(ac["short"]), CareerManager.season, mini(CareerManager.matchday, CareerManager.total_matchdays), CareerManager.budget]
+	var tile_career := _make_hub_tile("🏆", car_title, car_sub, UiTheme.COL_ACCENT, CareerManager.has_career)
+	tile_career.pressed.connect(func() -> void:
+		AudioManager.play_sfx("confirm")
+		get_tree().change_scene_to_file("res://scenes/career_hub.tscn")
 	)
-	btn_drills.pressed.connect(func() -> void:
+	grid.add_child(tile_career)
+
+	# Tile 2: Extra Modes & Tournaments
+	var tile_extra := _make_hub_tile("⭐", "TORNEOS Y EXTRAS", "Copa, Penales, Remontadas y Editor", UiTheme.COL_PURPLE, false)
+	tile_extra.pressed.connect(func() -> void:
+		AudioManager.play_sfx("confirm")
+		get_tree().change_scene_to_file("res://scenes/extra_modes.tscn")
+	)
+	grid.add_child(tile_extra)
+
+	# Tile 3: Skill Drills
+	var tile_drills := _make_hub_tile("🎯", "ENTRENAMIENTO", "Tiros libres, centros, slalom y pases", UiTheme.COL_INFO, false)
+	tile_drills.pressed.connect(func() -> void:
 		AudioManager.play_sfx("confirm")
 		get_tree().change_scene_to_file("res://scenes/skill_drills.tscn")
 	)
-	sub_modes.add_child(btn_drills)
+	grid.add_child(tile_drills)
 
-	var has_extra := ResourceLoader.exists("res://scenes/extra_modes.tscn")
-	var btn_extra := _make_compact_card(
-		"MODOS EXTRA Y EDITOR" if has_extra else "AJUSTES Y DIFICULTAD",
-		"Torneo, Penales, Remontadas y Editor" if has_extra else "Dificultad IA, duración y audio",
-		UiTheme.COL_PURPLE if has_extra else UiTheme.COL_GOLD
+	# Tile 4: Settings & OTA Updates
+	var tile_ota := _make_hub_tile("🔄", "AJUSTES Y OTA", "Dificultad, audio y actualizaciones GitHub", UiTheme.COL_GOLD, false)
+	tile_ota.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		UiTheme.build_settings_modal(self, _refresh_diff_pill)
 	)
-	btn_extra.pressed.connect(func() -> void:
-		AudioManager.play_sfx("confirm")
-		if has_extra:
-			get_tree().change_scene_to_file("res://scenes/extra_modes.tscn")
-		else:
-			UiTheme.build_settings_modal(self, _refresh_diff_pill)
-	)
-	sub_modes.add_child(btn_extra)
+	grid.add_child(tile_ota)
 
-	# Right Column: Broadcast Showcase Panel
-	var right_panel := PanelContainer.new()
-	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_panel.size_flags_stretch_ratio = 0.85
-	right_panel.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.055, 0.090, 0.165, 0.72), UiTheme.COL_BORDER, 16, 18, 16, 1, true))
-	body.add_child(right_panel)
 
-	var right_v := VBoxContainer.new()
-	right_v.add_theme_constant_override("separation", 10)
-	right_panel.add_child(right_v)
+func _make_hero_play_card(club: Dictionary) -> Button:
+	var btn := Button.new()
+	btn.text = ""
+	btn.focus_mode = Control.FOCUS_NONE
+	var bg_n := Color(0.05, 0.14, 0.12, 0.92)
+	var bg_h := Color(0.07, 0.20, 0.16, 0.96)
+	btn.add_theme_stylebox_override("normal", UiTheme.make_panel_style(bg_n, UiTheme.COL_ACCENT, 18, 22, 22, 2, true))
+	btn.add_theme_stylebox_override("hover", UiTheme.make_panel_style(bg_h, UiTheme.COL_ACCENT, 18, 22, 22, 3, true))
+	btn.add_theme_stylebox_override("pressed", UiTheme.make_panel_style(bg_n.darkened(0.18), UiTheme.COL_GOLD, 18, 22, 22, 2))
 
-	# Featured club header inside showcase
-	var feat_club := GameData.get_club(CareerManager.club_id) if CareerManager.has_career else GameData.get_club("EC_00")
-	var feat_h := HBoxContainer.new()
-	feat_h.add_theme_constant_override("separation", 10)
-	right_v.add_child(feat_h)
-	feat_h.add_child(UiTheme.create_club_badge(feat_club, 46))
-	var feat_v := VBoxContainer.new()
-	feat_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	feat_h.add_child(feat_v)
-	var fl1 := Label.new()
-	fl1.text = "CLUB ACTIVO" if CareerManager.has_career else "CLUB DESTACADO"
-	UiTheme.style_heading(fl1, 11, UiTheme.COL_ACCENT)
-	feat_v.add_child(fl1)
-	var fl2 := Label.new()
-	fl2.text = "%s  (OVR %d)" % [str(feat_club["name"]), int(feat_club["ovr"])]
-	UiTheme.style_heading(fl2, 16, Color.WHITE)
-	feat_v.add_child(fl2)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 14)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(vb)
 
-	var hero_img := TextureRect.new()
-	hero_img.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hero_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hero_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	if ResourceLoader.exists("res://assets/ui/chibi_player_hero.png"):
-		hero_img.texture = load("res://assets/ui/chibi_player_hero.png")
-	right_v.add_child(hero_img)
+	var badge_center := CenterContainer.new()
+	badge_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(badge_center)
+	var badge := UiTheme.create_club_badge(club, 118)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge_center.add_child(badge)
 
-	# Quick Career Stats Grid
-	var rec := CareerManager.records
-	var stats_h := HBoxContainer.new()
-	stats_h.add_theme_constant_override("separation", 8)
-	right_v.add_child(stats_h)
-	var titles_total := int(rec.get("league_titles", 0)) + int(rec.get("cup_titles", 0)) + int(rec.get("cont_titles", 0))
-	var ach_count := GameData.unlocked_achievements.size()
-	for pair in [
-		["PARTIDOS", str(int(rec.get("matches_played", 0))), UiTheme.COL_TEXT],
-		["GOLES", str(int(rec.get("total_goals", 0))), UiTheme.COL_ACCENT],
-		["TÍTULOS", str(titles_total), UiTheme.COL_GOLD],
-		["LOGROS", "%d/%d" % [ach_count, GameData.ACHIEVEMENT_DEFS.size()], UiTheme.COL_INFO],
-	]:
-		var sp_card := PanelContainer.new()
-		sp_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sp_card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.04, 0.07, 0.13, 0.90), UiTheme.COL_BORDER, 8, 6, 6, 1))
-		stats_h.add_child(sp_card)
-		var sv := VBoxContainer.new()
-		sv.alignment = BoxContainer.ALIGNMENT_CENTER
-		sp_card.add_child(sv)
-		var val_l := Label.new()
-		val_l.text = str(pair[1])
-		val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.style_mono(val_l, 16, pair[2])
-		sv.add_child(val_l)
-		var key_l := Label.new()
-		key_l.text = str(pair[0])
-		key_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.style_heading(key_l, 10, UiTheme.COL_TEXT_MUTED)
-		sv.add_child(key_l)
+	var kicker := Label.new()
+	kicker.text = "JUGAR AHORA"
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kicker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_heading(kicker, 13, UiTheme.COL_ACCENT)
+	vb.add_child(kicker)
 
-	# Bottom Broadcast Footer Strip (10 flags + quick hint)
-	var foot_panel := PanelContainer.new()
-	foot_panel.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.045, 0.078, 0.145, 0.92), UiTheme.COL_BORDER, 10, 14, 8, 1))
-	root_v.add_child(foot_panel)
+	var t := Label.new()
+	t.text = "PARTIDO RÁPIDO 3D"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_heading(t, 26, Color.WHITE)
+	vb.add_child(t)
 
-	var foot_h := HBoxContainer.new()
-	foot_h.add_theme_constant_override("separation", 12)
-	foot_panel.add_child(foot_h)
+	var sub := Label.new()
+	sub.text = "Elige entre 209 clubes reales,\n6 climas y controles FC Mobile"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+	vb.add_child(sub)
 
-	var flags_row := HBoxContainer.new()
-	flags_row.add_theme_constant_override("separation", 6)
-	foot_h.add_child(flags_row)
-	for lg in GameData.leagues:
-		var fl := TextureRect.new()
-		fl.custom_minimum_size = Vector2(28, 19)
-		fl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		fl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		if ResourceLoader.exists(str(lg["flag"])):
-			fl.texture = load(str(lg["flag"]))
-		flags_row.add_child(fl)
+	var cta_pill := PanelContainer.new()
+	cta_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cta_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cta_pill.add_theme_stylebox_override("panel", UiTheme.make_panel_style(UiTheme.COL_ACCENT, Color.WHITE, 20, 26, 9, 1))
+	vb.add_child(cta_pill)
+	var cta_lbl := Label.new()
+	cta_lbl.text = "▶  INICIAR PARTIDO"
+	cta_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_heading(cta_lbl, 15, Color(0.03, 0.06, 0.11))
+	cta_pill.add_child(cta_lbl)
 
-	var fsp := Control.new()
-	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot_h.add_child(fsp)
+	return btn
 
-	var f_lbl := Label.new()
-	f_lbl.text = "Controles: Joystick / WASD  •  Pase / Filtrado / Tiro Colocado / Regate / Barrida"
-	f_lbl.add_theme_font_size_override("font_size", 13)
-	f_lbl.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
-	foot_h.add_child(f_lbl)
+
+func _make_hub_tile(icon: String, heading: String, subtitle: String, accent: Color, highlight: bool) -> Button:
+	var btn := Button.new()
+	btn.text = ""
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	btn.focus_mode = Control.FOCUS_NONE
+	var base := Color(0.055, 0.10, 0.17, 0.88) if not highlight else Color(0.06, 0.15, 0.16, 0.92)
+	var hov := Color(0.09, 0.16, 0.26, 0.95)
+	btn.add_theme_stylebox_override("normal", UiTheme.make_panel_style(base, accent.darkened(0.15) if not highlight else accent, 16, 18, 16, 2, true))
+	btn.add_theme_stylebox_override("hover", UiTheme.make_panel_style(hov, accent, 16, 18, 16, 2, true))
+	btn.add_theme_stylebox_override("pressed", UiTheme.make_panel_style(base.darkened(0.16), accent, 16, 18, 16, 2))
+
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 8)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(vb)
+
+	var ic_pill := PanelContainer.new()
+	ic_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ic_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic_pill.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(accent.r, accent.g, accent.b, 0.22), accent, 14, 14, 8, 1))
+	vb.add_child(ic_pill)
+	var ic_lbl := Label.new()
+	ic_lbl.text = icon
+	ic_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic_lbl.add_theme_font_size_override("font_size", 28)
+	ic_pill.add_child(ic_lbl)
+
+	var t := Label.new()
+	t.text = heading
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_heading(t, 19, Color.WHITE)
+	vb.add_child(t)
+
+	var s := Label.new()
+	s.text = subtitle
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.add_theme_font_size_override("font_size", 13)
+	s.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+	vb.add_child(s)
+
+	return btn
 
 
 func _refresh_diff_pill() -> void:
 	if _diff_pill_lbl == null:
 		return
 	var dk := str(GameData.user_settings.get("difficulty", "aficionado"))
-	var dlabel := str(GameData.DIFFICULTIES.get(dk, GameData.DIFFICULTIES["aficionado"])["label"])
+	var dlabel := str(GameData.DIFFICULTIES.get(dk, {}).get("label", "Aficionado"))
 	var dur_m := float(GameData.user_settings.get("duration_sec", 120.0)) / 60.0
-	_diff_pill_lbl.text = "IA: %s  •  %.1f MIN" % [dlabel.to_upper(), dur_m]
-
-
-func _make_mode_card(title_txt: String, desc_txt: String, badge_txt: String, accent: Color, is_primary: bool) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(440, 74)
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var bg := Color(accent.r, accent.g, accent.b, 0.22) if is_primary else Color(0.075, 0.120, 0.215, 0.92)
-	var bg_h := Color(accent.r, accent.g, accent.b, 0.34)
-	btn.add_theme_stylebox_override("normal", UiTheme.make_accent_card_style(accent, bg, 12, 18, 10))
-	btn.add_theme_stylebox_override("hover", UiTheme.make_accent_card_style(Color.WHITE, bg_h, 12, 18, 10))
-	btn.add_theme_stylebox_override("pressed", UiTheme.make_accent_card_style(accent, bg.darkened(0.2), 12, 18, 10))
-	btn.text = "[%s]  %s\n%s" % [badge_txt, title_txt, desc_txt]
-	btn.add_theme_font_override("font", UiTheme.font_bold)
-	btn.add_theme_font_size_override("font_size", 15)
-	btn.add_theme_color_override("font_color", Color.WHITE)
-	return btn
-
-
-func _make_compact_card(title_txt: String, desc_txt: String, accent: Color) -> Button:
-	var btn := Button.new()
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(200, 64)
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var bg := Color(0.075, 0.120, 0.215, 0.92)
-	var bg_h := Color(accent.r, accent.g, accent.b, 0.28)
-	btn.add_theme_stylebox_override("normal", UiTheme.make_accent_card_style(accent, bg, 12, 14, 8))
-	btn.add_theme_stylebox_override("hover", UiTheme.make_accent_card_style(Color.WHITE, bg_h, 12, 14, 8))
-	btn.add_theme_stylebox_override("pressed", UiTheme.make_accent_card_style(accent, bg.darkened(0.2), 12, 14, 8))
-	btn.text = "%s\n%s" % [title_txt, desc_txt]
-	btn.add_theme_font_override("font", UiTheme.font_bold)
-	btn.add_theme_font_size_override("font_size", 14)
-	btn.add_theme_color_override("font_color", Color.WHITE)
-	return btn
+	_diff_pill_lbl.text = "%s  •  %d min" % [dlabel.to_upper(), int(round(dur_m))]

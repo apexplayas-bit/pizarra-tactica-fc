@@ -1115,10 +1115,13 @@ func reset_pose() -> void:
 		_body_pivot.rotation = Vector3.ZERO
 	if _torso_pivot != null:
 		_torso_pivot.rotation = Vector3.ZERO
-	if _use_glb_rig and _anim_player != null and _anim_player.has_animation("walk"):
-		_anim_player.play("walk")
-		_anim_player.seek(0.0, true)
-		_current_anim = "walk"
+	if _use_glb_rig:
+		if _skel != null:
+			_skel.reset_bone_poses()
+		if _anim_player != null and _anim_player.has_animation("walk"):
+			_anim_player.play("walk")
+			_anim_player.seek(0.0, true)
+			_current_anim = "walk"
 
 
 func _play_glb_anim(anim_name: String, blend := 0.14) -> void:
@@ -1136,55 +1139,46 @@ func _add_bone_rot(bone_idx: int, euler: Vector3) -> void:
 	_skel.set_bone_pose_rotation(bone_idx, cur * Quaternion.from_euler(euler))
 
 
+func _set_clean_glb_pose(anim_name: String, t_pos := 0.0) -> void:
+	if _skel != null:
+		_skel.reset_bone_poses()
+	_play_glb_anim(anim_name, 0.0)
+	if _anim_player != null:
+		_anim_player.seek(t_pos, true)
+
+
 func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, conceded: bool) -> void:
-	# 1. Varied Goal Celebrations (5 styles)
+	# 1. Clean Athletic Goal Celebrations (zero bone distortion)
 	if celebrating:
-		_run_phase += delta * 11.2
+		_run_phase += delta * 9.5
 		var jump := absf(sin(_run_phase))
 		_play_glb_anim("run", 0.12)
 		if _anim_player != null:
 			_anim_player.advance(delta * 1.15)
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 10.0))
 		match _celeb_style % 5:
-			0: # Fist-pump jumps
-				_body_pivot.position.y = jump * 0.52
+			0, 3: # Energetic victory hops
+				_body_pivot.position.y = jump * 0.42
+				_body_pivot.rotation.x = -0.06
+			1: # Spinning celebratory run
+				_body_pivot.position.y = jump * 0.24
+				_body_pivot.rotation.x = 0.04
+				_visual_root.rotation.y += delta * 3.6
+			2: # Low triumphant slide lean
+				_body_pivot.position.y = -0.22
+				_body_pivot.rotation.x = -0.24
+			_: # Acrobatic cheer jump
+				_body_pivot.position.y = jump * 0.54
 				_body_pivot.rotation.x = -0.08
-				_add_bone_rot(_b_l_arm, Vector3(-1.35, 0.0, -0.55))
-				_add_bone_rot(_b_r_arm, Vector3(-1.35, 0.0, 0.55))
-				_add_bone_rot(_b_spine, Vector3(-0.18, 0.0, 0.0))
-			1: # Airplane arms spin
-				_body_pivot.position.y = jump * 0.28
-				_visual_root.rotation.y += delta * 4.2
-				_add_bone_rot(_b_l_arm, Vector3(0.0, 0.0, -1.15))
-				_add_bone_rot(_b_r_arm, Vector3(0.0, 0.0, 1.15))
-			2: # Knee slide pose
-				_body_pivot.position.y = -0.34
-				_body_pivot.rotation.x = -0.26
-				_add_bone_rot(_b_l_upleg, Vector3(0.85, 0.0, 0.0))
-				_add_bone_rot(_b_r_upleg, Vector3(0.85, 0.0, 0.0))
-				_add_bone_rot(_b_l_leg, Vector3(-1.45, 0.0, 0.0))
-				_add_bone_rot(_b_r_leg, Vector3(-1.45, 0.0, 0.0))
-				_add_bone_rot(_b_l_arm, Vector3(-1.1, 0.0, -0.75))
-				_add_bone_rot(_b_r_arm, Vector3(-1.1, 0.0, 0.75))
-			3: # Confident hero jump
-				_body_pivot.position.y = jump * 0.44
-				_add_bone_rot(_b_l_arm, Vector3(-0.95, 0.45, 0.25))
-				_add_bone_rot(_b_r_arm, Vector3(-0.95, -0.45, -0.25))
-			_: # Acrobatic cheer hop
-				_body_pivot.position.y = jump * 0.64
-				_add_bone_rot(_b_l_arm, Vector3(-1.55, 0.0, -0.45))
-				_add_bone_rot(_b_r_arm, Vector3(-1.20, 0.0, 0.55))
 		return
 
-	# 2. Conceded Goal Reaction (dejected posture)
+	# 2. Conceded Goal Reaction (clean slight head/torso drop)
 	if conceded:
-		_play_glb_anim("walk", 0.18)
-		if _anim_player != null:
-			_anim_player.seek(0.0, true)
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, -0.05, minf(1.0, delta * 8.0))
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.08, minf(1.0, delta * 6.0))
-		_add_bone_rot(_b_spine, Vector3(0.28, 0.0, 0.0))
-		_add_bone_rot(_b_head, Vector3(0.32, 0.0, 0.0))
+		_set_clean_glb_pose("walk", 0.0)
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, -0.03, minf(1.0, delta * 8.0))
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.10, minf(1.0, delta * 6.0))
+		_add_bone_rot(_b_spine, Vector3(0.14, 0.0, 0.0))
+		_add_bone_rot(_b_head, Vector3(0.18, 0.0, 0.0))
 		return
 
 	# 3. 360 Ruleta / Skill Move Spin
@@ -1192,44 +1186,37 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		_skill_timer = maxf(0.0, _skill_timer - delta)
 		_play_glb_anim("run", 0.08)
 		if _anim_player != null:
-			_anim_player.advance(delta * 1.45)
+			_anim_player.advance(delta * 1.35)
 		_visual_root.rotation.y += delta * (TAU / 0.42)
-		_body_pivot.position.y = 0.14 * sin((_skill_timer / 0.42) * PI)
+		_body_pivot.position.y = 0.10 * sin((_skill_timer / 0.42) * PI)
 		return
 
-	# 4. Goalkeeper Lateral Dive Animation
+	# 4. Goalkeeper Lateral Dive Animation (clean full-body dive without shoulder twist)
 	if _dive_timer > 0.0:
 		_dive_timer = maxf(0.0, _dive_timer - delta)
 		var norm_t := 1.0 - (_dive_timer / 0.72)
 		var arc := sin(minf(1.0, norm_t * 1.25) * PI)
-		var roll := _dive_dir * 1.32 * sin(minf(1.0, norm_t * 1.35) * PI * 0.5)
+		var roll := _dive_dir * 1.22 * sin(minf(1.0, norm_t * 1.35) * PI * 0.5)
 		if norm_t > 0.72:
-			roll = lerpf(_dive_dir * 1.32, 0.0, (norm_t - 0.72) / 0.28)
-		_play_glb_anim("walk", 0.08)
-		if _anim_player != null:
-			_anim_player.seek(0.0, true)
+			roll = lerpf(_dive_dir * 1.22, 0.0, (norm_t - 0.72) / 0.28)
+		_set_clean_glb_pose("run", 0.16)
 		_body_pivot.rotation.z = roll
-		_body_pivot.position.y = 0.22 + arc * 0.50
-		_add_bone_rot(_b_l_arm, Vector3(-1.55, 0.0, -0.25))
-		_add_bone_rot(_b_r_arm, Vector3(-1.55, 0.0, 0.25))
-		_add_bone_rot(_b_spine, Vector3(0.10, 0.0, 0.0))
+		_body_pivot.rotation.x = 0.08
+		_body_pivot.position.y = 0.18 + arc * 0.46
 		return
 
 	_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
 
-	# 5. Slide / Lunge Tackle Animation
+	# 5. Slide / Lunge Tackle Animation (bounded anatomical leg reach)
 	if _tackle_timer > 0.0:
 		_tackle_timer = maxf(0.0, _tackle_timer - delta)
 		var t_arc := sin((_tackle_timer / 0.44) * PI)
-		_play_glb_anim("walk", 0.08)
-		if _anim_player != null:
-			_anim_player.seek(0.0, true)
-		_body_pivot.position.y = -0.38 * t_arc
-		_body_pivot.rotation.x = -0.72 * t_arc
-		_add_bone_rot(_b_r_upleg, Vector3(1.15 * t_arc, 0.0, 0.0))
-		_add_bone_rot(_b_l_upleg, Vector3(-0.35 * t_arc, 0.0, 0.0))
-		_add_bone_rot(_b_l_leg, Vector3(-1.10 * t_arc, 0.0, 0.0))
-		_add_bone_rot(_b_spine, Vector3(0.24 * t_arc, 0.0, 0.0))
+		_set_clean_glb_pose("walk", 0.0)
+		_body_pivot.position.y = -0.32 * t_arc
+		_body_pivot.rotation.x = -0.58 * t_arc
+		_add_bone_rot(_b_r_upleg, Vector3(0.62 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_upleg, Vector3(-0.22 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_leg, Vector3(-0.55 * t_arc, 0.0, 0.0))
 		return
 
 	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))
@@ -1239,61 +1226,53 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		var sprint_factor := clampf((horiz_speed - move_speed * 0.85) / maxf(1.0, sprint_speed - move_speed * 0.85), 0.0, 1.0)
 		if is_sprinting:
 			sprint_factor = maxf(sprint_factor, 0.78)
-		if horiz_speed > move_speed * 0.52 or is_sprinting:
+		if horiz_speed > move_speed * 0.50 or is_sprinting:
 			_play_glb_anim("run", 0.14)
-			var spd := lerpf(0.88, 1.48, sprint_factor)
+			var spd := lerpf(0.86, 1.42, sprint_factor)
 			if _anim_player != null:
 				_anim_player.advance(delta * spd)
 		else:
 			_play_glb_anim("walk", 0.14)
-			var spd := clampf(horiz_speed / 4.2, 0.65, 1.35)
+			var spd := clampf(horiz_speed / 4.2, 0.65, 1.32)
 			if _anim_player != null:
 				_anim_player.advance(delta * spd)
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
-		_add_bone_rot(_b_spine, Vector3(lerpf(0.06, 0.22, sprint_factor), 0.0, 0.0))
+		_add_bone_rot(_b_spine, Vector3(lerpf(0.03, 0.12, sprint_factor), 0.0, 0.0))
 	else:
-		# 7. Athletic Idle / Goalkeeper Ready Stance (uses walk t=0.0 so never T-pose!)
-		_play_glb_anim("walk", 0.18)
-		if _anim_player != null:
-			_anim_player.seek(0.0, true)
-		var breath := sin(_idle_phase) * 0.022
-		var gk_crouch := -0.10 if is_goalkeeper else 0.0
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + breath * 0.4, minf(1.0, delta * 8.0))
+		# 7. Clean Athletic Idle / Goalkeeper Ready Stance (resets bones each frame so zero drift)
+		_set_clean_glb_pose("walk", 0.0)
+		var breath := sin(_idle_phase) * 0.014
+		var gk_crouch := -0.06 if is_goalkeeper else 0.0
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + breath, minf(1.0, delta * 8.0))
 		if is_goalkeeper:
-			_add_bone_rot(_b_spine, Vector3(0.20, 0.0, 0.0))
-			_add_bone_rot(_b_l_upleg, Vector3(0.24, 0.0, 0.0))
-			_add_bone_rot(_b_r_upleg, Vector3(0.24, 0.0, 0.0))
-			_add_bone_rot(_b_l_leg, Vector3(-0.42, 0.0, 0.0))
-			_add_bone_rot(_b_r_leg, Vector3(-0.42, 0.0, 0.0))
-			_add_bone_rot(_b_l_arm, Vector3(-0.55, 0.0, -0.32))
-			_add_bone_rot(_b_r_arm, Vector3(-0.55, 0.0, 0.32))
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.10, minf(1.0, delta * 8.0))
+			_add_bone_rot(_b_spine, Vector3(0.08, 0.0, 0.0))
 		else:
-			_add_bone_rot(_b_spine, Vector3(0.04 + breath, 0.0, 0.0))
+			_add_bone_rot(_b_spine, Vector3(0.02 + breath, 0.0, 0.0))
 
-	# 8. Kick / Pass / Power Shot procedural bone overlay (works both standing & on the run!)
+	# 8. Kick / Pass / Power Shot bounded anatomical overlay
 	if _kick_timer > 0.0:
 		_kick_timer = maxf(0.0, _kick_timer - delta)
 		var prog := 1.0 - (_kick_timer / maxf(0.01, _kick_duration))
-		var amp := 1.38 if _kick_is_shot else 0.96
+		var amp := 1.0 if _kick_is_shot else 0.72
 		var leg_swing: float
 		var knee_bend: float
 		var torso_twist: float
 		if prog < 0.34:
 			var w := prog / 0.34
-			leg_swing = lerpf(0.0, -0.78 * amp, w) # Wind-up back
-			knee_bend = lerpf(0.0, -0.95, w)
-			torso_twist = -0.32 * w
+			leg_swing = lerpf(0.0, -0.46 * amp, w)
+			knee_bend = lerpf(0.0, -0.55 * amp, w)
+			torso_twist = -0.18 * w
 		else:
 			var f := (prog - 0.34) / 0.66
 			var snap := sin(f * PI)
-			leg_swing = lerpf(-0.78 * amp, 1.18 * amp, minf(1.0, f * 1.45)) * (1.0 - f * 0.32) # Strike forward
-			knee_bend = lerpf(-0.85, -0.08, minf(1.0, f * 1.6))
-			torso_twist = 0.38 * snap
+			leg_swing = lerpf(-0.46 * amp, 0.72 * amp, minf(1.0, f * 1.45)) * (1.0 - f * 0.32)
+			knee_bend = lerpf(-0.48 * amp, -0.05, minf(1.0, f * 1.6))
+			torso_twist = 0.22 * snap
 		_add_bone_rot(_b_r_upleg, Vector3(leg_swing, 0.0, 0.0))
 		_add_bone_rot(_b_r_leg, Vector3(knee_bend, 0.0, 0.0))
-		_add_bone_rot(_b_spine, Vector3(0.14 * sin(prog * PI), torso_twist, 0.0))
-		_add_bone_rot(_b_l_arm, Vector3(-0.55 * sin(prog * PI), 0.0, -0.45 * sin(prog * PI)))
-		_body_pivot.position.y = maxf(_body_pivot.position.y, 0.08 * sin(prog * PI))
+		_add_bone_rot(_b_spine, Vector3(0.08 * sin(prog * PI), torso_twist, 0.0))
+		_body_pivot.position.y = maxf(_body_pivot.position.y, 0.05 * sin(prog * PI))
 
 
 func update_animation(delta: float, celebrating := false, conceded := false) -> void:

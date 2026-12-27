@@ -667,11 +667,17 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 			upd_status.add_theme_color_override("font_color", COL_ACCENT)
 			ota_state["tag"] = tag
 			ota_state["size"] = pck_size
+			var clean_r := str(GameData.user_settings.get("update_repo", GameData.DEFAULT_UPDATE_REPO))
 			if not pck_url.is_empty():
 				ota_state["mode"] = "pck"
 				ota_state["url"] = pck_url
 				var mb_txt := " (%.1f MB)" % (float(pck_size) / 1048576.0) if pck_size > 0 else ""
 				btn_dl.text = "⚡ Instalar Parche OTA %s%s" % [tag, mb_txt]
+				btn_dl.visible = true
+			elif not clean_r.is_empty():
+				ota_state["mode"] = "pck"
+				ota_state["url"] = "https://raw.githubusercontent.com/%s/main/ota/patch.pck" % clean_r
+				btn_dl.text = "⚡ Instalar Parche OTA %s" % tag
 				btn_dl.visible = true
 			else:
 				ota_state["mode"] = "apk"

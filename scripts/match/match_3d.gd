@@ -114,6 +114,7 @@ var hud_layer: CanvasLayer
 var modal_layer: CanvasLayer
 var joystick: VirtualJoystick
 var radar: MatchRadarControl
+var action_pad: FCActionPad
 var btn_pass: Button
 var btn_through: Button
 var btn_shoot: Button
@@ -1688,10 +1689,13 @@ func _record_replay_frame() -> void:
 	var frame := {
 		"ball": ball.position,
 		"p_pos": [],
+		"p_vel": [],
 	}
 	var p_arr: Array = frame["p_pos"]
+	var v_arr: Array = frame["p_vel"]
 	for p in players:
 		p_arr.append(p.position)
+		v_arr.append(p.velocity)
 	_replay_buf.append(frame)
 	if _replay_buf.size() > 80:
 		_replay_buf.pop_front()
@@ -1703,6 +1707,8 @@ func _start_goal_replay() -> void:
 	state_timer = 2.6
 	_replay_goal_side = 1.0 if celebration_team == 0 else -1.0
 	_replay_cam_pos = Vector3(_replay_goal_side * (PITCH_HALF_X - 10.0), 4.8, 13.5)
+	for p in players:
+		p.reset_pose()
 	if replay_badge != null:
 		replay_badge.visible = true
 
@@ -1723,8 +1729,12 @@ func _step_goal_replay(delta: float) -> void:
 		var f: Dictionary = _replay_buf[_replay_idx]
 		ball.position = f["ball"]
 		var p_arr: Array = f["p_pos"]
+		var v_arr: Array = f.get("p_vel", [])
 		for i in range(mini(players.size(), p_arr.size())):
 			players[i].position = p_arr[i]
+			if i < v_arr.size():
+				players[i].velocity = v_arr[i]
+			players[i].update_animation(delta * 0.48, false, false)
 		# Slow-mo playback (~32 fps)
 		if int(_anim_clock * 60.0) % 2 == 0:
 			_replay_idx += 1
@@ -1847,24 +1857,13 @@ func _step_full_match(delta: float) -> void:
 
 
 func _update_contextual_buttons() -> void:
-	if btn_pass == null or btn_shoot == null:
-		return
 	var has_poss := (controlled_player != null and ball.owner_player == controlled_player)
 	var key := "%s_%d" % [control_mode, 1 if has_poss else 0]
 	if key == _last_ctx_key:
 		return
 	_last_ctx_key = key
-	if control_mode == "leyenda" and not has_poss:
-		btn_pass.text = "PEDIR"
-	else:
-		btn_pass.text = "PASE" if has_poss else "PRESIÓN"
-	btn_shoot.text = "TIRO" if has_poss else "ENTRADA"
-	if btn_through != null:
-		btn_through.text = "FILTRADO" if has_poss else "MARCA"
-	if btn_finesse != null:
-		btn_finesse.text = "COLOCADO" if has_poss else "BARRIDA"
-	if btn_skill != null:
-		btn_skill.visible = has_poss
+	if action_pad != null:
+		action_pad.set_context(has_poss, control_mode == "leyenda")
 
 
 func _start_set_piece(s_type: String, s_team: int, spot: Vector3) -> void:
@@ -2270,6 +2269,8 @@ func _reset_live_inputs() -> void:
 	_second_presser = null
 	if joystick != null:
 		joystick.reset_stick()
+	if action_pad != null:
+		action_pad.reset_all()
 
 
 func _start_charge(action_name: String) -> void:
@@ -2289,6 +2290,8 @@ func _cancel_charge() -> void:
 	_charge_time = 0.0
 	if power_bar_panel != null:
 		power_bar_panel.visible = false
+	if action_pad != null:
+		action_pad.set_charge_visual("", 0.0)
 
 
 func _step_charge_bar(delta: float) -> void:
@@ -2306,6 +2309,9 @@ func _step_charge_bar(delta: float) -> void:
 		return
 	_charge_time = minf(MAX_CHARGE_TIME, _charge_time + delta)
 	var ratio := clampf(_charge_time / MAX_CHARGE_TIME, 0.0, 1.0)
+	if action_pad != null:
+		var pad_btn := "shoot" if (_charge_action == "shoot" or _charge_action == "finesse") else _charge_action
+		action_pad.set_charge_visual(pad_btn, ratio)
 	if pb_charge != null:
 		pb_charge.value = lerpf(15.0, 100.0, ratio)
 		# Color shift: emerald -> gold sweet-spot -> red overcharge
@@ -3839,61 +3845,22 @@ func _build_hud() -> void:
 	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(sp2)
 
-	# Right Action Buttons Cluster (2 ergonomic rows for full FC Mobile touch controls!)
-	var act_col := VBoxContainer.new()
-	act_col.visible = (control_mode != "espectador" and mode != "penalties")
-	act_col.add_theme_constant_override("separation", 10 if UiTheme.is_touch else 8)
-	act_col.size_flags_vertical = Control.SIZE_SHRINK_END
-	bottom.add_child(act_col)
-
-	var sm_sz := Vector2(86, 58) if UiTheme.is_touch else Vector2(74, 46)
-	var lg_sz := Vector2(92, 78) if UiTheme.is_touch else Vector2(78, 62)
-
-	# Top row: Regate, Filtrado/Marca, Colocado/Barrida
-	var act_top := HBoxContainer.new()
-	act_top.add_theme_constant_override("separation", 10 if UiTheme.is_touch else 8)
-	act_top.alignment = BoxContainer.ALIGNMENT_END
-	act_col.add_child(act_top)
-
-	btn_skill = _make_action_button("REGATE", UiTheme.COL_PURPLE, sm_sz)
-	btn_skill.pressed.connect(_on_skill_move_pressed)
-	act_top.add_child(btn_skill)
-
-	btn_through = _make_action_button("FILTRADO", Color(0.14, 0.78, 0.94), sm_sz)
-	btn_through.button_down.connect(_on_through_down)
-	btn_through.button_up.connect(_on_through_up)
-	act_top.add_child(btn_through)
-
-	btn_finesse = _make_action_button("COLOCADO", Color(0.96, 0.48, 0.16), sm_sz)
-	btn_finesse.button_down.connect(_on_finesse_down)
-	btn_finesse.button_up.connect(_on_finesse_up)
-	act_top.add_child(btn_finesse)
-
-	# Bottom row: Cambiar, Sprint, Pase/Presión, Tiro/Entrada
-	var act_bot := HBoxContainer.new()
-	act_bot.add_theme_constant_override("separation", 10 if UiTheme.is_touch else 8)
-	act_bot.alignment = BoxContainer.ALIGNMENT_END
-	act_col.add_child(act_bot)
-
-	if mode != "skill_drill" and control_mode == "jugador":
-		btn_switch = _make_action_button("CAMBIAR", Color(0.56, 0.64, 0.78), lg_sz)
-		btn_switch.pressed.connect(_on_switch_pressed)
-		act_bot.add_child(btn_switch)
-
-	btn_sprint = _make_action_button("SPRINT", Color(0.18, 0.58, 0.95), lg_sz)
-	btn_sprint.button_down.connect(func() -> void: _sprint_held = true)
-	btn_sprint.button_up.connect(func() -> void: _sprint_held = false)
-	act_bot.add_child(btn_sprint)
-
-	btn_pass = _make_action_button("PASE", UiTheme.COL_ACCENT, lg_sz)
-	btn_pass.button_down.connect(_on_pass_down)
-	btn_pass.button_up.connect(_on_pass_up)
-	act_bot.add_child(btn_pass)
-
-	btn_shoot = _make_action_button("TIRO", UiTheme.COL_GOLD, lg_sz)
-	btn_shoot.button_down.connect(_on_shoot_down)
-	btn_shoot.button_up.connect(_on_shoot_up)
-	act_bot.add_child(btn_shoot)
+	# Right Action Pad: EA SPORTS FC Mobile 4-button ergonomic multi-touch arc
+	action_pad = FCActionPad.new()
+	action_pad.visible = (control_mode != "espectador" and mode != "penalties")
+	action_pad.size_flags_vertical = Control.SIZE_SHRINK_END
+	action_pad.pass_down.connect(_on_pass_down)
+	action_pad.pass_up.connect(_on_pass_up)
+	action_pad.through_down.connect(_on_through_down)
+	action_pad.through_up.connect(_on_through_up)
+	action_pad.shoot_down.connect(_on_shoot_down)
+	action_pad.shoot_up.connect(_on_shoot_up)
+	action_pad.finesse_down.connect(_on_finesse_down)
+	action_pad.finesse_up.connect(_on_finesse_up)
+	action_pad.sprint_changed.connect(func(held: bool) -> void: _sprint_held = held)
+	action_pad.skill_pressed.connect(_on_skill_move_pressed)
+	action_pad.switch_pressed.connect(_on_switch_pressed)
+	bottom.add_child(action_pad)
 
 
 func _make_action_button(lbl: String, col: Color, sz: Vector2) -> Button:
