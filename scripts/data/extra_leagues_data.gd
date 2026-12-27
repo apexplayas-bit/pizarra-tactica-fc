@@ -3,9 +3,12 @@ extends RefCounted
 ## Standalone OTA-updatable database of 8 new real leagues (137 clubs):
 ## UY (Uruguay), VE (Venezuela), PE (Perú), PT (Portugal),
 ## RU (Rusia), PL (Polonia), NL (Países Bajos), TR (Turquía).
-## Also applies authentic Ecuador LigaPro kit colors and provides
-## per-team tactical AI identity profiles (defense, attack, formation).
-## Call ensure_registered(GameData) from scene scripts so it works on base APK v1.0.0!
+## Applies ALL 10 authentic kit sheets (ES, EN, IT, DE, FR, CO, US, AR, BR, EC)
+## using player_3d pattern codes: 0=vertical stripes, 1=diagonal sash,
+## 2=horizontal chest band, 3=half split, 4=solid w/ trim.
+## Also provides per-team tactical AI identity profiles.
+## IMPORTANT: Always use typed Array[Dictionary] so GameData.get_league_clubs()
+## never fails runtime type checks on Android base APK v1.0.0!
 
 const EXTRA_LEAGUES := [
 	{
@@ -17,22 +20,22 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/league_UY.png",
 		"region": "CONMEBOL",
 		"teams": [
-			["C.A. Peñarol", "PEN", "#f5c400", "#111111", "#ffffff", 1, 78, "Estadio Campeón del Siglo"],
-			["Club Nacional de Football", "NAC", "#0b3c8c", "#d91a2a", "#ffffff", 0, 78, "Gran Parque Central"],
-			["Defensor Sporting", "DEF", "#5a2d82", "#ffffff", "#d91a2a", 0, 74, "Estadio Luis Franzini"],
-			["Danubio F.C.", "DAN", "#f5f7fa", "#14161a", "#14161a", 3, 73, "Jardines del Hipódromo"],
-			["Liverpool F.C.", "LIV", "#12151c", "#0f4c9c", "#ffffff", 1, 75, "Estadio Belvedere"],
-			["C.A. Boston River", "BOS", "#c81d25", "#0f6e3a", "#ffffff", 1, 73, "Estadio Campeones Olímpicos"],
-			["Montevideo Wanderers", "WAN", "#f5f7fa", "#121417", "#c9a227", 1, 72, "Parque Alfredo Víctor Viera"],
-			["Cerro Largo F.C.", "CLG", "#0c3f8a", "#ffffff", "#1e293b", 0, 71, "Estadio Ubilla"],
-			["Racing Club de Montevideo", "RAC", "#0c7a3e", "#ffffff", "#111111", 1, 72, "Parque Osvaldo Roberto"],
-			["C.A. Progreso", "PRO", "#f2c100", "#c81d25", "#111111", 1, 71, "Parque Paladino"],
-			["Club Atlético Cerro", "CER", "#48a9e6", "#f5f7fa", "#143d6b", 1, 70, "Estadio Luis Tróccoli"],
-			["C.A. River Plate", "RIV", "#d92128", "#f5f7fa", "#111111", 1, 72, "Parque Saroldi"],
-			["C.A. Fénix", "FEN", "#5b2d86", "#f5f7fa", "#c9a227", 0, 70, "Parque Capurro"],
-			["Deportivo Maldonado", "MAL", "#c81d25", "#0f6e3a", "#ffffff", 1, 70, "Estadio Domingo Burgueño"],
-			["Miramar Misiones", "MIR", "#14161a", "#f5f7fa", "#d91a2a", 1, 69, "Parque Méndez Piana"],
-			["Rampla Juniors", "RAM", "#0f7a3d", "#d92128", "#ffffff", 1, 69, "Estadio Olímpico"],
+			["C.A. Peñarol", "PEN", "#f5c400", "#111111", "#ffffff", 0, 78, "Estadio Campeón del Siglo", "#111111"],
+			["Club Nacional de Football", "NAC", "#f5f7fa", "#0b3c8c", "#d91a2a", 4, 78, "Gran Parque Central", "#0b3c8c"],
+			["Defensor Sporting", "DEF", "#5a2d82", "#f5f7fa", "#d91a2a", 4, 74, "Estadio Luis Franzini", "#5a2d82"],
+			["Danubio F.C.", "DAN", "#f5f7fa", "#14161a", "#14161a", 1, 73, "Jardines del Hipódromo", "#f5f7fa"],
+			["Liverpool F.C.", "LIV", "#12151c", "#0f4c9c", "#ffffff", 0, 75, "Estadio Belvedere", "#12151c"],
+			["C.A. Boston River", "BOS", "#c81d25", "#0f6e3a", "#ffffff", 0, 73, "Estadio Campeones Olímpicos", "#0f6e3a"],
+			["Montevideo Wanderers", "WAN", "#f5f7fa", "#121417", "#c9a227", 0, 72, "Parque Alfredo Víctor Viera", "#121417"],
+			["Cerro Largo F.C.", "CLG", "#0c3f8a", "#f5f7fa", "#1e293b", 4, 71, "Estadio Ubilla", "#0c3f8a"],
+			["Racing Club de Montevideo", "RAC", "#0c7a3e", "#f5f7fa", "#111111", 0, 72, "Parque Osvaldo Roberto", "#0c7a3e"],
+			["C.A. Progreso", "PRO", "#f2c100", "#c81d25", "#111111", 0, 71, "Parque Paladino", "#c81d25"],
+			["Club Atlético Cerro", "CER", "#48a9e6", "#f5f7fa", "#143d6b", 0, 70, "Estadio Luis Tróccoli", "#143d6b"],
+			["C.A. River Plate", "RIV", "#d92128", "#f5f7fa", "#111111", 0, 72, "Parque Saroldi", "#111111"],
+			["C.A. Fénix", "FEN", "#5b2d86", "#f5f7fa", "#c9a227", 3, 70, "Parque Capurro", "#5b2d86"],
+			["Deportivo Maldonado", "MAL", "#c81d25", "#0f6e3a", "#ffffff", 0, 70, "Estadio Domingo Burgueño", "#0f6e3a"],
+			["Miramar Misiones", "MIR", "#14161a", "#f5f7fa", "#d91a2a", 0, 69, "Parque Méndez Piana", "#14161a"],
+			["Rampla Juniors", "RAM", "#0f7a3d", "#d92128", "#ffffff", 0, 69, "Estadio Olímpico", "#0f7a3d"],
 		],
 	},
 	{
@@ -44,20 +47,20 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/intl_lib.png",
 		"region": "CONMEBOL",
 		"teams": [
-			["Deportivo Táchira", "TAC", "#f5c400", "#111111", "#ffffff", 1, 74, "Polideportivo Pueblo Nuevo"],
-			["Caracas F.C.", "CAR", "#c81d25", "#14161a", "#f5c400", 0, 73, "Estadio Olímpico de la UCV"],
-			["Carabobo F.C.", "CBO", "#6e1d2b", "#f5f7fa", "#c9a227", 0, 73, "Polideportivo Misael Delgado"],
-			["Estudiantes de Mérida", "EST", "#f5f7fa", "#d91a2a", "#0f4c9c", 1, 70, "Estadio Metropolitano de Mérida"],
-			["Monagas S.C.", "MON", "#102854", "#c81d25", "#f5c400", 1, 71, "Estadio Monumental de Maturín"],
-			["Metropolitanos F.C.", "MET", "#4b2369", "#f5f7fa", "#c9a227", 0, 72, "Estadio Olímpico de la UCV"],
-			["Deportivo La Guaira", "DLG", "#e86a17", "#1e3a8a", "#ffffff", 0, 72, "Estadio Olímpico de la UCV"],
-			["Academia Puerto Cabello", "APC", "#e86a17", "#102e6e", "#ffffff", 0, 71, "Estadio La Bombonerita"],
-			["Portuguesa F.C.", "POR", "#c81d25", "#111111", "#ffffff", 1, 70, "Estadio General José A. Páez"],
-			["Zamora F.C.", "ZAM", "#f5f7fa", "#121417", "#c9a227", 1, 70, "Estadio Agustín Tovar"],
-			["Rayo Zuliano", "RAY", "#0d47a1", "#f5c400", "#ffffff", 1, 69, "Estadio Pachencho Romero"],
-			["Angostura F.C.", "ANG", "#11284d", "#f5c400", "#ffffff", 0, 68, "Estadio Ricardo Tulio Maya"],
-			["UCV F.C.", "UCV", "#f5c400", "#0b3c8c", "#c81d25", 0, 70, "Estadio Olímpico de la UCV"],
-			["Inter de Barinas", "IDB", "#1565c0", "#f5f7fa", "#d91a2a", 1, 68, "Estadio Agustín Tovar"],
+			["Deportivo Táchira", "TAC", "#f5c400", "#111111", "#ffffff", 0, 74, "Polideportivo Pueblo Nuevo", "#111111"],
+			["Caracas F.C.", "CAR", "#c81d25", "#14161a", "#f5c400", 4, 73, "Estadio Olímpico de la UCV", "#14161a"],
+			["Carabobo F.C.", "CBO", "#6e1d2b", "#f5f7fa", "#c9a227", 4, 73, "Polideportivo Misael Delgado", "#6e1d2b"],
+			["Estudiantes de Mérida", "EST", "#f5f7fa", "#d91a2a", "#0f4c9c", 0, 70, "Estadio Metropolitano de Mérida", "#d91a2a"],
+			["Monagas S.C.", "MON", "#102854", "#c81d25", "#f5c400", 0, 71, "Estadio Monumental de Maturín", "#102854"],
+			["Metropolitanos F.C.", "MET", "#4b2369", "#f5f7fa", "#c9a227", 4, 72, "Estadio Olímpico de la UCV", "#4b2369"],
+			["Deportivo La Guaira", "DLG", "#e86a17", "#1e3a8a", "#ffffff", 4, 72, "Estadio Olímpico de la UCV", "#1e3a8a"],
+			["Academia Puerto Cabello", "APC", "#e86a17", "#102e6e", "#ffffff", 4, 71, "Estadio La Bombonerita", "#102e6e"],
+			["Portuguesa F.C.", "POR", "#c81d25", "#111111", "#ffffff", 0, 70, "Estadio General José A. Páez", "#111111"],
+			["Zamora F.C.", "ZAM", "#f5f7fa", "#121417", "#c9a227", 0, 70, "Estadio Agustín Tovar", "#121417"],
+			["Rayo Zuliano", "RAY", "#0d47a1", "#f5c400", "#ffffff", 0, 69, "Estadio Pachencho Romero", "#0d47a1"],
+			["Angostura F.C.", "ANG", "#11284d", "#f5c400", "#ffffff", 4, 68, "Estadio Ricardo Tulio Maya", "#11284d"],
+			["UCV F.C.", "UCV", "#f5c400", "#0b3c8c", "#c81d25", 4, 70, "Estadio Olímpico de la UCV", "#0b3c8c"],
+			["Inter de Barinas", "IDB", "#1565c0", "#f5f7fa", "#d91a2a", 0, 68, "Estadio Agustín Tovar", "#1565c0"],
 		],
 	},
 	{
@@ -69,24 +72,24 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/league_PE.png",
 		"region": "CONMEBOL",
 		"teams": [
-			["Universitario", "UNI", "#f3e5c3", "#7a1420", "#111111", 0, 77, "Estadio Monumental U"],
-			["Alianza Lima", "ALI", "#0b2559", "#f5f7fa", "#c9a227", 1, 76, "Estadio Alejandro Villanueva"],
-			["Sporting Cristal", "CRI", "#4db6e5", "#f5f7fa", "#c9a227", 0, 76, "Estadio Alberto Gallardo"],
-			["F.B.C. Melgar", "MEL", "#c81d25", "#14161a", "#f5f7fa", 0, 75, "Estadio Monumental de la UNSA"],
-			["Cienciano", "CIE", "#d91a2a", "#f5f7fa", "#c9a227", 0, 73, "Estadio Inca Garcilaso"],
-			["Cusco F.C.", "CUS", "#14161a", "#d4af37", "#ffffff", 0, 72, "Estadio Inca Garcilaso"],
-			["Sport Huancayo", "SHU", "#c81d25", "#0f7a3d", "#ffffff", 0, 72, "Estadio Huancayo"],
-			["A.D.T. Tarma", "ADT", "#4db6e5", "#f5f7fa", "#103a8c", 0, 71, "Estadio Unión Tarma"],
-			["Atlético Grau", "GRA", "#f5c400", "#c81d25", "#111111", 1, 72, "Estadio Campeones del 36"],
-			["Deportivo Garcilaso", "GAR", "#38a3dc", "#f5f7fa", "#111111", 0, 71, "Estadio Inca Garcilaso"],
-			["Alianza Atlético", "AAS", "#0b3c8c", "#f5f7fa", "#111111", 0, 70, "Estadio Campeones del 36"],
-			["Sport Boys", "SBA", "#f4a7b9", "#14161a", "#ffffff", 0, 70, "Estadio Miguel Grau"],
-			["U.T.C. Cajamarca", "UTC", "#c8a96e", "#7a1420", "#111111", 0, 69, "Estadio Héroes de San Ramón"],
-			["Los Chankas", "CHK", "#6e261f", "#f5f7fa", "#c9a227", 0, 69, "Estadio Los Chankas"],
-			["Comerciantes Unidos", "COM", "#6a1b9a", "#f5c400", "#ffffff", 0, 69, "Estadio Juan Maldonado"],
-			["César Vallejo", "UCV", "#102854", "#f36c21", "#f5f7fa", 0, 71, "Estadio Mansiche"],
-			["Juan Pablo II", "JP2", "#f5c400", "#0b3c8c", "#f5f7fa", 0, 68, "Estadio de Chongoyape"],
-			["Deportivo Moquegua", "MOQ", "#137a3f", "#f5c400", "#f5f7fa", 0, 68, "Estadio 25 de Noviembre"],
+			["Universitario", "UNI", "#f3e5c3", "#7a1420", "#111111", 4, 77, "Estadio Monumental U", "#f3e5c3"],
+			["Alianza Lima", "ALI", "#0b2559", "#f5f7fa", "#c9a227", 0, 76, "Estadio Alejandro Villanueva", "#0b2559"],
+			["Sporting Cristal", "CRI", "#4db6e5", "#f5f7fa", "#c9a227", 4, 76, "Estadio Alberto Gallardo", "#f5f7fa"],
+			["F.B.C. Melgar", "MEL", "#c81d25", "#14161a", "#f5f7fa", 3, 75, "Estadio Monumental de la UNSA", "#14161a"],
+			["Cienciano", "CIE", "#d91a2a", "#f5f7fa", "#c9a227", 4, 73, "Estadio Inca Garcilaso", "#d91a2a"],
+			["Cusco F.C.", "CUS", "#14161a", "#d4af37", "#ffffff", 4, 72, "Estadio Inca Garcilaso", "#14161a"],
+			["Sport Huancayo", "SHU", "#c81d25", "#0f7a3d", "#ffffff", 4, 72, "Estadio Huancayo", "#c81d25"],
+			["A.D.T. Tarma", "ADT", "#4db6e5", "#f5f7fa", "#103a8c", 4, 71, "Estadio Unión Tarma", "#4db6e5"],
+			["Atlético Grau", "GRA", "#f5c400", "#c81d25", "#111111", 0, 72, "Estadio Campeones del 36", "#c81d25"],
+			["Deportivo Garcilaso", "GAR", "#38a3dc", "#f5f7fa", "#111111", 4, 71, "Estadio Inca Garcilaso", "#38a3dc"],
+			["Alianza Atlético", "AAS", "#0b3c8c", "#f5f7fa", "#111111", 4, 70, "Estadio Campeones del 36", "#0b3c8c"],
+			["Sport Boys", "SBA", "#f4a7b9", "#14161a", "#ffffff", 4, 70, "Estadio Miguel Grau", "#14161a"],
+			["U.T.C. Cajamarca", "UTC", "#c8a96e", "#7a1420", "#111111", 4, 69, "Estadio Héroes de San Ramón", "#7a1420"],
+			["Los Chankas", "CHK", "#6e261f", "#f5f7fa", "#c9a227", 4, 69, "Estadio Los Chankas", "#6e261f"],
+			["Comerciantes Unidos", "COM", "#6a1b9a", "#f5c400", "#ffffff", 4, 69, "Estadio Juan Maldonado", "#6a1b9a"],
+			["César Vallejo", "UCV", "#102854", "#f36c21", "#f5f7fa", 4, 71, "Estadio Mansiche", "#102854"],
+			["Juan Pablo II", "JP2", "#f5c400", "#0b3c8c", "#f5f7fa", 4, 68, "Estadio de Chongoyape", "#0b3c8c"],
+			["Deportivo Moquegua", "MOQ", "#137a3f", "#f5c400", "#f5f7fa", 4, 68, "Estadio 25 de Noviembre", "#137a3f"],
 		],
 	},
 	{
@@ -98,24 +101,24 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/league_PT.png",
 		"region": "UEFA",
 		"teams": [
-			["Sporting CP", "SCP", "#008057", "#f5f7fa", "#c9a227", 2, 83, "Estádio José Alvalade"],
-			["S.L. Benfica", "SLB", "#e31b23", "#f5f7fa", "#c9a227", 0, 83, "Estádio da Luz"],
-			["F.C. Porto", "FCP", "#004e9e", "#f5f7fa", "#c9a227", 1, 82, "Estádio do Dragão"],
-			["S.C. Braga", "SCB", "#c81d25", "#f5f7fa", "#c9a227", 0, 79, "Estádio Municipal de Braga"],
-			["Vitória S.C.", "VSC", "#f5f7fa", "#14161a", "#c9a227", 0, 77, "Estádio D. Afonso Henriques"],
-			["Moreirense F.C.", "MFC", "#0f7a3d", "#f5f7fa", "#111111", 1, 75, "Parque Joaquim de Almeida Freitas"],
-			["F.C. Famalicão", "FAM", "#0b2d6b", "#f5f7fa", "#f5c400", 0, 75, "Estádio Municipal de Famalicão"],
-			["F.C. Arouca", "ARO", "#f5c400", "#0b3c8c", "#111111", 0, 74, "Estádio Municipal de Arouca"],
-			["Gil Vicente F.C.", "GIL", "#d91a2a", "#0b3c8c", "#f5f7fa", 0, 74, "Estádio Cidade de Barcelos"],
-			["Rio Ave F.C.", "RIO", "#0c7a3e", "#f5f7fa", "#111111", 1, 74, "Estádio dos Arcos"],
-			["Boavista F.C.", "BFC", "#14161a", "#f5f7fa", "#c9a227", 1, 73, "Estádio do Bessa"],
-			["G.D. Estoril Praia", "EST", "#f5c400", "#0b3c8c", "#ffffff", 0, 73, "Estádio António Coimbra"],
-			["C.D. Santa Clara", "SCL", "#c81d25", "#f5f7fa", "#111111", 0, 74, "Estádio de São Miguel"],
-			["S.C. Farense", "FAR", "#14161a", "#f5f7fa", "#0f7a3d", 0, 72, "Estádio de São Luís"],
-			["C.F. Estrela da Amadora", "EAM", "#c81d25", "#0f7a3d", "#f5f7fa", 1, 72, "Estádio José Gomes"],
-			["C.D. Nacional", "CDN", "#14161a", "#f5f7fa", "#c9a227", 1, 72, "Estádio da Madeira"],
-			["Casa Pia A.C.", "CPK", "#14161a", "#f5f7fa", "#c81d25", 0, 73, "Estádio Pina Manique"],
-			["AVS Futebol SAD", "AVS", "#d91a2a", "#f5f7fa", "#111111", 0, 71, "Estádio do CD Aves"],
+			["Sporting CP", "SCP", "#008057", "#f5f7fa", "#c9a227", 2, 83, "Estádio José Alvalade", "#111111"],
+			["S.L. Benfica", "SLB", "#e31b23", "#f5f7fa", "#c9a227", 4, 83, "Estádio da Luz", "#f5f7fa"],
+			["F.C. Porto", "FCP", "#004e9e", "#f5f7fa", "#c9a227", 0, 82, "Estádio do Dragão", "#004e9e"],
+			["S.C. Braga", "SCB", "#c81d25", "#f5f7fa", "#c9a227", 4, 79, "Estádio Municipal de Braga", "#f5f7fa"],
+			["Vitória S.C.", "VSC", "#f5f7fa", "#14161a", "#c9a227", 4, 77, "Estádio D. Afonso Henriques", "#f5f7fa"],
+			["Moreirense F.C.", "MFC", "#0f7a3d", "#f5f7fa", "#111111", 0, 75, "Parque Joaquim de Almeida Freitas", "#111111"],
+			["F.C. Famalicão", "FAM", "#0b2d6b", "#f5f7fa", "#f5c400", 4, 75, "Estádio Municipal de Famalicão", "#0b2d6b"],
+			["F.C. Arouca", "ARO", "#f5c400", "#0b3c8c", "#111111", 4, 74, "Estádio Municipal de Arouca", "#0b3c8c"],
+			["Gil Vicente F.C.", "GIL", "#d91a2a", "#0b3c8c", "#f5f7fa", 4, 74, "Estádio Cidade de Barcelos", "#0b3c8c"],
+			["Rio Ave F.C.", "RIO", "#0c7a3e", "#f5f7fa", "#111111", 0, 74, "Estádio dos Arcos", "#0c7a3e"],
+			["Boavista F.C.", "BFC", "#14161a", "#f5f7fa", "#c9a227", 0, 73, "Estádio do Bessa", "#14161a"],
+			["G.D. Estoril Praia", "EST", "#f5c400", "#0b3c8c", "#ffffff", 4, 73, "Estádio António Coimbra", "#0b3c8c"],
+			["C.D. Santa Clara", "SCL", "#c81d25", "#f5f7fa", "#111111", 4, 74, "Estádio de São Miguel", "#c81d25"],
+			["S.C. Farense", "FAR", "#14161a", "#f5f7fa", "#0f7a3d", 3, 72, "Estádio de São Luís", "#14161a"],
+			["C.F. Estrela da Amadora", "EAM", "#c81d25", "#0f7a3d", "#f5f7fa", 0, 72, "Estádio José Gomes", "#c81d25"],
+			["C.D. Nacional", "CDN", "#14161a", "#f5f7fa", "#c9a227", 0, 72, "Estádio da Madeira", "#14161a"],
+			["Casa Pia A.C.", "CPK", "#14161a", "#f5f7fa", "#c81d25", 4, 73, "Estádio Pina Manique", "#14161a"],
+			["AVS Futebol SAD", "AVS", "#d91a2a", "#f5f7fa", "#111111", 4, 71, "Estádio do CD Aves", "#d91a2a"],
 		],
 	},
 	{
@@ -127,22 +130,22 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/league_RU.png",
 		"region": "UEFA",
 		"teams": [
-			["Zenit St. Petersburg", "ZEN", "#00a0e3", "#f5f7fa", "#003d7a", 0, 81, "Gazprom Arena"],
-			["Spartak Moscow", "SPA", "#d91a2a", "#f5f7fa", "#111111", 0, 79, "Lukoil Arena"],
-			["CSKA Moscow", "CSK", "#d91a2a", "#0b3c8c", "#f5c400", 1, 79, "VEB Arena"],
-			["FC Krasnodar", "KRA", "#0b5e35", "#14161a", "#f5f7fa", 0, 79, "Krasnodar Stadium"],
-			["Dynamo Moscow", "DYN", "#0b4ea2", "#f5f7fa", "#c9a227", 0, 78, "VTB Arena"],
-			["Lokomotiv Moscow", "LOK", "#c81d25", "#0f7a3d", "#f5f7fa", 0, 78, "RZD Arena"],
-			["FC Rostov", "ROS", "#f5c400", "#0b3c8c", "#ffffff", 0, 76, "Rostov Arena"],
-			["Rubin Kazan", "RUB", "#7a1428", "#0f7a3d", "#f5f7fa", 0, 75, "Ak Bars Arena"],
-			["Krylia Sovetov", "KRY", "#0b5ba8", "#f5f7fa", "#0b2559", 0, 74, "Solidarnost Samara Arena"],
-			["Akhmat Grozny", "AKH", "#0f7a3d", "#f5f7fa", "#14161a", 0, 73, "Akhmat Arena"],
-			["Pari NN", "PNN", "#0b5ba8", "#48a9e6", "#f5f7fa", 0, 72, "Nizhny Novgorod Stadium"],
-			["FC Ural", "URA", "#f36c21", "#14161a", "#f5f7fa", 0, 72, "Ekaterinburg Arena"],
-			["Fakel Voronezh", "FAK", "#0b4ea2", "#f5f7fa", "#d91a2a", 0, 71, "Central Profsoyuz Stadium"],
-			["FC Orenburg", "ORE", "#0b4ea2", "#f5f7fa", "#111111", 0, 72, "Gazovik Stadium"],
-			["FC Sochi", "SOC", "#0b2d6b", "#48a9e6", "#f5c400", 0, 73, "Fisht Olympic Stadium"],
-			["Khimki", "KHI", "#c81d25", "#14161a", "#f5f7fa", 1, 71, "Arena Khimki"],
+			["Zenit St. Petersburg", "ZEN", "#00a0e3", "#f5f7fa", "#003d7a", 4, 81, "Gazprom Arena", "#00a0e3"],
+			["Spartak Moscow", "SPA", "#d91a2a", "#f5f7fa", "#111111", 2, 79, "Lukoil Arena", "#f5f7fa"],
+			["CSKA Moscow", "CSK", "#d91a2a", "#0b3c8c", "#f5c400", 0, 79, "VEB Arena", "#0b3c8c"],
+			["FC Krasnodar", "KRA", "#0b5e35", "#14161a", "#f5f7fa", 4, 79, "Krasnodar Stadium", "#14161a"],
+			["Dynamo Moscow", "DYN", "#0b4ea2", "#f5f7fa", "#c9a227", 4, 78, "VTB Arena", "#0b4ea2"],
+			["Lokomotiv Moscow", "LOK", "#c81d25", "#0f7a3d", "#f5f7fa", 4, 78, "RZD Arena", "#0f7a3d"],
+			["FC Rostov", "ROS", "#f5c400", "#0b3c8c", "#ffffff", 4, 76, "Rostov Arena", "#0b3c8c"],
+			["Rubin Kazan", "RUB", "#7a1428", "#0f7a3d", "#f5f7fa", 4, 75, "Ak Bars Arena", "#7a1428"],
+			["Krylia Sovetov", "KRY", "#0b5ba8", "#f5f7fa", "#0b2559", 4, 74, "Solidarnost Samara Arena", "#0b5ba8"],
+			["Akhmat Grozny", "AKH", "#0f7a3d", "#f5f7fa", "#14161a", 4, 73, "Akhmat Arena", "#0f7a3d"],
+			["Pari NN", "PNN", "#0b5ba8", "#48a9e6", "#f5f7fa", 4, 72, "Nizhny Novgorod Stadium", "#0b5ba8"],
+			["FC Ural", "URA", "#f36c21", "#14161a", "#f5f7fa", 4, 72, "Ekaterinburg Arena", "#14161a"],
+			["Fakel Voronezh", "FAK", "#0b4ea2", "#f5f7fa", "#d91a2a", 4, 71, "Central Profsoyuz Stadium", "#0b4ea2"],
+			["FC Orenburg", "ORE", "#0b4ea2", "#f5f7fa", "#111111", 4, 72, "Gazovik Stadium", "#0b4ea2"],
+			["FC Sochi", "SOC", "#0b2d6b", "#48a9e6", "#f5c400", 4, 73, "Fisht Olympic Stadium", "#0b2d6b"],
+			["Khimki", "KHI", "#c81d25", "#14161a", "#f5f7fa", 0, 71, "Arena Khimki", "#14161a"],
 		],
 	},
 	{
@@ -154,24 +157,24 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/league_PL.png",
 		"region": "UEFA",
 		"teams": [
-			["Jagiellonia Białystok", "JAG", "#f5c400", "#d91a2a", "#111111", 1, 76, "Chorten Arena"],
-			["Śląsk Wrocław", "SLA", "#0f7a3d", "#f5f7fa", "#d91a2a", 0, 74, "Tarczyński Arena"],
-			["Legia Warszawa", "LEG", "#f5f7fa", "#0f7a3d", "#d91a2a", 3, 77, "Stadion Wojska Polskiego"],
-			["Lech Poznań", "LEC", "#0b4ea2", "#f5f7fa", "#c9a227", 0, 77, "Enea Stadion"],
-			["Pogoń Szczecin", "POG", "#6e1d2b", "#0b2559", "#f5c400", 1, 75, "Stadion Floriana Krygiera"],
-			["Raków Częstochowa", "RAK", "#d91a2a", "#0b3c8c", "#f5f7fa", 0, 76, "Miejski Stadion Piłkarski"],
-			["Górnik Zabrze", "GOR", "#f5f7fa", "#0b3c8c", "#d91a2a", 0, 74, "Arena Zabrze"],
-			["Widzew Łódź", "WID", "#c81d25", "#f5f7fa", "#111111", 0, 73, "Stadion Widzewa"],
-			["Piast Gliwice", "PIA", "#0b4ea2", "#d91a2a", "#f5f7fa", 0, 73, "Stadion im. Piotra Wieczorka"],
-			["Zagłębie Lubin", "ZAG", "#f36c21", "#f5f7fa", "#0f7a3d", 0, 73, "KGHM Zagłębie Arena"],
-			["KS Cracovia", "CRA", "#d91a2a", "#f5f7fa", "#111111", 1, 74, "Stadion Józefa Piłsudskiego"],
-			["Stal Mielec", "STA", "#0b4ea2", "#f5f7fa", "#f5c400", 0, 71, "Stadion Stali Mielec"],
-			["Radomiak Radom", "RAD", "#0f7a3d", "#f5f7fa", "#111111", 0, 72, "Stadion im. Braci Czachorów"],
-			["Korona Kielce", "KOR", "#f5c400", "#d91a2a", "#111111", 1, 71, "Exbud Arena"],
-			["Motor Lublin", "MOT", "#f5c400", "#0b3c8c", "#f5f7fa", 0, 72, "Motor Lublin Arena"],
-			["Lechia Gdańsk", "LGD", "#0f7a3d", "#f5f7fa", "#111111", 1, 72, "Polsat Plus Arena"],
-			["GKS Katowice", "GKS", "#f5c400", "#14161a", "#0f7a3d", 0, 72, "Arena Katowice"],
-			["Puszcza Niepołomice", "PUS", "#c81d25", "#f5f7fa", "#0f7a3d", 0, 70, "Stadion Miejski"],
+			["Jagiellonia Białystok", "JAG", "#f5c400", "#d91a2a", "#111111", 0, 76, "Chorten Arena", "#d91a2a"],
+			["Śląsk Wrocław", "SLA", "#0f7a3d", "#f5f7fa", "#d91a2a", 4, 74, "Tarczyński Arena", "#0f7a3d"],
+			["Legia Warszawa", "LEG", "#f5f7fa", "#0f7a3d", "#d91a2a", 1, 77, "Stadion Wojska Polskiego", "#f5f7fa"],
+			["Lech Poznań", "LEC", "#0b4ea2", "#f5f7fa", "#c9a227", 4, 77, "Enea Stadion", "#0b4ea2"],
+			["Pogoń Szczecin", "POG", "#6e1d2b", "#0b2559", "#f5c400", 0, 75, "Stadion Floriana Krygiera", "#0b2559"],
+			["Raków Częstochowa", "RAK", "#d91a2a", "#0b3c8c", "#f5f7fa", 4, 76, "Miejski Stadion Piłkarski", "#0b3c8c"],
+			["Górnik Zabrze", "GOR", "#f5f7fa", "#0b3c8c", "#d91a2a", 4, 74, "Arena Zabrze", "#f5f7fa"],
+			["Widzew Łódź", "WID", "#c81d25", "#f5f7fa", "#111111", 4, 73, "Stadion Widzewa", "#c81d25"],
+			["Piast Gliwice", "PIA", "#0b4ea2", "#d91a2a", "#f5f7fa", 4, 73, "Stadion im. Piotra Wieczorka", "#0b4ea2"],
+			["Zagłębie Lubin", "ZAG", "#f36c21", "#f5f7fa", "#0f7a3d", 4, 73, "KGHM Zagłębie Arena", "#14161a"],
+			["KS Cracovia", "CRA", "#d91a2a", "#f5f7fa", "#111111", 0, 74, "Stadion Józefa Piłsudskiego", "#f5f7fa"],
+			["Stal Mielec", "STA", "#0b4ea2", "#f5f7fa", "#f5c400", 4, 71, "Stadion Stali Mielec", "#0b4ea2"],
+			["Radomiak Radom", "RAD", "#0f7a3d", "#f5f7fa", "#111111", 4, 72, "Stadion im. Braci Czachorów", "#0f7a3d"],
+			["Korona Kielce", "KOR", "#f5c400", "#d91a2a", "#111111", 0, 71, "Exbud Arena", "#d91a2a"],
+			["Motor Lublin", "MOT", "#f5c400", "#0b3c8c", "#f5f7fa", 4, 72, "Motor Lublin Arena", "#0b3c8c"],
+			["Lechia Gdańsk", "LGD", "#0f7a3d", "#f5f7fa", "#111111", 0, 72, "Polsat Plus Arena", "#0f7a3d"],
+			["GKS Katowice", "GKS", "#f5c400", "#14161a", "#0f7a3d", 4, 72, "Arena Katowice", "#14161a"],
+			["Puszcza Niepołomice", "PUS", "#c81d25", "#f5f7fa", "#0f7a3d", 4, 70, "Stadion Miejski", "#c81d25"],
 		],
 	},
 	{
@@ -183,24 +186,24 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/intl_ucl.png",
 		"region": "UEFA",
 		"teams": [
-			["PSV Eindhoven", "PSV", "#d91a2a", "#f5f7fa", "#111111", 1, 82, "Philips Stadion"],
-			["Feyenoord", "FEY", "#d91a2a", "#f5f7fa", "#14161a", 0, 81, "De Kuip"],
-			["Ajax", "AJA", "#f5f7fa", "#d91a2a", "#111111", 0, 81, "Johan Cruyff ArenA"],
-			["AZ Alkmaar", "AZA", "#d91a2a", "#f5f7fa", "#111111", 0, 78, "AFAS Stadion"],
-			["FC Twente", "TWE", "#c81d25", "#f5f7fa", "#111111", 0, 78, "De Grolsch Veste"],
-			["FC Utrecht", "UTR", "#d91a2a", "#f5f7fa", "#111111", 3, 76, "Stadion Galgenwaard"],
-			["NEC Nijmegen", "NEC", "#c81d25", "#0f7a3d", "#14161a", 0, 74, "Goffertstadion"],
-			["Go Ahead Eagles", "GAE", "#c81d25", "#f5c400", "#111111", 1, 74, "De Adelaarshorst"],
-			["Sparta Rotterdam", "SPR", "#d91a2a", "#f5f7fa", "#14161a", 1, 74, "Het Kasteel"],
-			["Fortuna Sittard", "FOR", "#f5c400", "#0f7a3d", "#111111", 0, 73, "Fortuna Sittard Stadion"],
-			["SC Heerenveen", "HEE", "#0b4ea2", "#f5f7fa", "#d91a2a", 1, 74, "Abe Lenstra Stadion"],
-			["PEC Zwolle", "ZWO", "#0b5ba8", "#f5f7fa", "#111111", 2, 72, "MAC³PARK Stadion"],
-			["FC Groningen", "GRO", "#0f7a3d", "#f5f7fa", "#111111", 1, 73, "Euroborg"],
-			["Willem II", "WIL", "#d91a2a", "#0b3c8c", "#f5f7fa", 1, 72, "Koning Willem II Stadion"],
-			["Almere City", "ALM", "#c81d25", "#f5f7fa", "#14161a", 0, 71, "Yanmar Stadion"],
-			["Heracles Almelo", "HER", "#14161a", "#f5f7fa", "#111111", 1, 72, "Asito Stadion"],
-			["RKC Waalwijk", "RKC", "#f5c400", "#0b4ea2", "#f5f7fa", 0, 71, "Mandemakers Stadion"],
-			["NAC Breda", "NAC", "#f5c400", "#14161a", "#f5f7fa", 3, 72, "Rat Verlegh Stadion"],
+			["PSV Eindhoven", "PSV", "#d91a2a", "#f5f7fa", "#111111", 0, 82, "Philips Stadion", "#14161a"],
+			["Feyenoord", "FEY", "#d91a2a", "#f5f7fa", "#14161a", 3, 81, "De Kuip", "#14161a"],
+			["Ajax", "AJA", "#f5f7fa", "#d91a2a", "#111111", 4, 81, "Johan Cruyff ArenA", "#f5f7fa"],
+			["AZ Alkmaar", "AZA", "#d91a2a", "#f5f7fa", "#111111", 4, 78, "AFAS Stadion", "#f5f7fa"],
+			["FC Twente", "TWE", "#c81d25", "#f5f7fa", "#111111", 4, 78, "De Grolsch Veste", "#c81d25"],
+			["FC Utrecht", "UTR", "#d91a2a", "#f5f7fa", "#111111", 1, 76, "Stadion Galgenwaard", "#f5f7fa"],
+			["NEC Nijmegen", "NEC", "#c81d25", "#0f7a3d", "#14161a", 3, 74, "Goffertstadion", "#14161a"],
+			["Go Ahead Eagles", "GAE", "#c81d25", "#f5c400", "#111111", 0, 74, "De Adelaarshorst", "#c81d25"],
+			["Sparta Rotterdam", "SPR", "#d91a2a", "#f5f7fa", "#14161a", 0, 74, "Het Kasteel", "#14161a"],
+			["Fortuna Sittard", "FOR", "#f5c400", "#0f7a3d", "#111111", 4, 73, "Fortuna Sittard Stadion", "#0f7a3d"],
+			["SC Heerenveen", "HEE", "#0b4ea2", "#f5f7fa", "#d91a2a", 0, 74, "Abe Lenstra Stadion", "#f5f7fa"],
+			["PEC Zwolle", "ZWO", "#0b5ba8", "#f5f7fa", "#111111", 2, 72, "MAC³PARK Stadion", "#f5f7fa"],
+			["FC Groningen", "GRO", "#0f7a3d", "#f5f7fa", "#111111", 0, 73, "Euroborg", "#f5f7fa"],
+			["Willem II", "WIL", "#d91a2a", "#0b3c8c", "#f5f7fa", 0, 72, "Koning Willem II Stadion", "#f5f7fa"],
+			["Almere City", "ALM", "#c81d25", "#f5f7fa", "#14161a", 4, 71, "Yanmar Stadion", "#14161a"],
+			["Heracles Almelo", "HER", "#14161a", "#f5f7fa", "#111111", 0, 72, "Asito Stadion", "#14161a"],
+			["RKC Waalwijk", "RKC", "#f5c400", "#0b4ea2", "#f5f7fa", 4, 71, "Mandemakers Stadion", "#0b4ea2"],
+			["NAC Breda", "NAC", "#f5c400", "#14161a", "#f5f7fa", 1, 72, "Rat Verlegh Stadion", "#14161a"],
 		],
 	},
 	{
@@ -212,52 +215,241 @@ const EXTRA_LEAGUES := [
 		"crest": "res://assets/crests/intl_uel.png",
 		"region": "UEFA",
 		"teams": [
-			["Galatasaray", "GAL", "#c81d25", "#f5a800", "#111111", 0, 82, "RAMS Park"],
-			["Fenerbahçe", "FEN", "#f5c400", "#0b2559", "#ffffff", 1, 82, "Ülker Stadium"],
-			["Beşiktaş JK", "BJK", "#14161a", "#f5f7fa", "#d91a2a", 1, 80, "Tüpraş Stadium"],
-			["Trabzonspor", "TRA", "#6e1d35", "#38a3dc", "#f5f7fa", 1, 78, "Papara Park"],
-			["Başakşehir", "BAS", "#f36c21", "#0b2559", "#f5f7fa", 0, 76, "Başakşehir Fatih Terim"],
-			["Kasımpaşa", "KAS", "#0b3c8c", "#f5f7fa", "#111111", 1, 74, "Recep Tayyip Erdoğan"],
-			["Sivasspor", "SIV", "#d91a2a", "#f5f7fa", "#111111", 1, 74, "BG Group 4 Eylül"],
-			["Alanyaspor", "ALA", "#f36c21", "#0f7a3d", "#f5f7fa", 1, 74, "Gain Park"],
-			["Antalyaspor", "ANT", "#d91a2a", "#f5f7fa", "#111111", 1, 74, "Corendon Airlines Park"],
-			["Adana Demirspor", "ADS", "#0b3c8c", "#38a3dc", "#f5f7fa", 1, 72, "Yeni Adana Stadium"],
-			["Samsunspor", "SAM", "#d91a2a", "#f5f7fa", "#111111", 0, 75, "Samsun 19 Mayıs"],
-			["Kayserispor", "KAY", "#f5c400", "#d91a2a", "#111111", 0, 73, "RHG Enertürk Enerji"],
-			["Hatayspor", "HAT", "#6e1d2b", "#f5f7fa", "#0f7a3d", 0, 72, "Mersin Arena"],
-			["Konyaspor", "KON", "#0f7a3d", "#f5f7fa", "#111111", 1, 73, "Medaş Konya Büyükşehir"],
-			["Gaziantep FK", "GFK", "#c81d25", "#14161a", "#f5f7fa", 0, 73, "Gaziantep Stadium"],
-			["Çaykur Rizespor", "RIZ", "#0f7a3d", "#0b3c8c", "#f5f7fa", 1, 73, "Çaykur Didi Stadium"],
-			["Eyüpspor", "EYU", "#5b2d86", "#f5c400", "#f5f7fa", 0, 74, "Recep Tayyip Erdoğan"],
-			["Göztepe", "GOZ", "#f5c400", "#c81d25", "#111111", 0, 75, "Gürsel Aksel Stadium"],
-			["Kocaelispor", "KOC", "#0f7a3d", "#14161a", "#f5f7fa", 1, 73, "Yıldız Entegre Kocaeli"],
+			["Galatasaray", "GAL", "#c81d25", "#f5a800", "#111111", 3, 82, "RAMS Park", "#c81d25"],
+			["Fenerbahçe", "FEN", "#f5c400", "#0b2559", "#ffffff", 0, 82, "Ülker Stadium", "#f5f7fa"],
+			["Beşiktaş JK", "BJK", "#f5f7fa", "#14161a", "#d91a2a", 4, 80, "Tüpraş Stadium", "#14161a"],
+			["Trabzonspor", "TRA", "#6e1d35", "#38a3dc", "#f5f7fa", 0, 78, "Papara Park", "#6e1d35"],
+			["Başakşehir", "BAS", "#f36c21", "#0b2559", "#f5f7fa", 4, 76, "Başakşehir Fatih Terim", "#0b2559"],
+			["Kasımpaşa", "KAS", "#0b3c8c", "#f5f7fa", "#111111", 0, 74, "Recep Tayyip Erdoğan", "#0b3c8c"],
+			["Sivasspor", "SIV", "#d91a2a", "#f5f7fa", "#111111", 0, 74, "BG Group 4 Eylül", "#d91a2a"],
+			["Alanyaspor", "ALA", "#f36c21", "#0f7a3d", "#f5f7fa", 0, 74, "Gain Park", "#f36c21"],
+			["Antalyaspor", "ANT", "#d91a2a", "#f5f7fa", "#111111", 0, 74, "Corendon Airlines Park", "#d91a2a"],
+			["Adana Demirspor", "ADS", "#0b3c8c", "#38a3dc", "#f5f7fa", 0, 72, "Yeni Adana Stadium", "#0b3c8c"],
+			["Samsunspor", "SAM", "#d91a2a", "#f5f7fa", "#111111", 4, 75, "Samsun 19 Mayıs", "#f5f7fa"],
+			["Kayserispor", "KAY", "#f5c400", "#d91a2a", "#111111", 4, 73, "RHG Enertürk Enerji", "#d91a2a"],
+			["Hatayspor", "HAT", "#6e1d2b", "#f5f7fa", "#0f7a3d", 4, 72, "Mersin Arena", "#6e1d2b"],
+			["Konyaspor", "KON", "#0f7a3d", "#f5f7fa", "#111111", 0, 73, "Medaş Konya Büyükşehir", "#0f7a3d"],
+			["Gaziantep FK", "GFK", "#c81d25", "#14161a", "#f5f7fa", 4, 73, "Gaziantep Stadium", "#14161a"],
+			["Çaykur Rizespor", "RIZ", "#0f7a3d", "#0b3c8c", "#f5f7fa", 0, 73, "Çaykur Didi Stadium", "#0b3c8c"],
+			["Eyüpspor", "EYU", "#5b2d86", "#f5c400", "#f5f7fa", 4, 74, "Recep Tayyip Erdoğan", "#5b2d86"],
+			["Göztepe", "GOZ", "#f5c400", "#c81d25", "#111111", 3, 75, "Gürsel Aksel Stadium", "#c81d25"],
+			["Kocaelispor", "KOC", "#0f7a3d", "#14161a", "#f5f7fa", 0, 73, "Yıldız Entegre Kocaeli", "#14161a"],
 		],
 	},
 ]
 
-# Authentic real Ecuador LigaPro Serie A kits (primary, secondary, accent, pattern)
-const EC_KIT_OVERRIDES := {
-	"Barcelona SC": ["#f5d000", "#111111", "#c81d25", 0],
-	"Emelec": ["#0b4ea2", "#f5f7fa", "#58a6ff", 3],
-	"LDU Quito": ["#f5f7fa", "#0b2559", "#c9a227", 0],
-	"Independiente del Valle": ["#14161a", "#0b3c8c", "#e91e63", 1],
-	"El Nacional": ["#d91a2a", "#0b2559", "#f5f7fa", 0],
-	"Aucas": ["#f5c400", "#c81d25", "#111111", 2],
-	"Deportivo Cuenca": ["#d91a2a", "#14161a", "#f5c400", 0],
-	"Universidad Católica": ["#38a3dc", "#f5f7fa", "#0b2559", 0],
-	"Delfín SC": ["#f5d000", "#0b4ea2", "#ffffff", 0],
-	"Orense SC": ["#0f7a3d", "#f5f7fa", "#f5c400", 0],
-	"Macará": ["#48a9e6", "#f5f7fa", "#0b2559", 0],
-	"Técnico Universitario": ["#d91a2a", "#f5f7fa", "#111111", 1],
-	"Mushuc Runa": ["#0f7a3d", "#f5f7fa", "#d91a2a", 0],
-	"Libertad FC": ["#f36c21", "#14161a", "#f5f7fa", 0],
-	"Imbabura SC": ["#0b3c8c", "#f5f7fa", "#c81d25", 0],
-	"Cumbayá FC": ["#0b2559", "#f5f7fa", "#d91a2a", 0],
-	"Manta FC": ["#38a3dc", "#f5f7fa", "#0b2559", 0],
-	"Vinotinto FC": ["#6e1d2b", "#f5f7fa", "#c9a227", 0],
+# Authentic real home kits extracted directly from the 10 uploaded kit sheets:
+# Format: "match substring": [primary, secondary, accent, pattern(0=stripes,1=sash,2=band,3=half,4=solid), shorts]
+const ALL_KIT_OVERRIDES := {
+	# === ECUADOR (LigaPro Serie A) ===
+	"LDU Quito": ["#f5f7fa", "#d91a2a", "#0b2559", 4, "#f5f7fa"],
+	"Barcelona SC": ["#f5d000", "#111111", "#c81d25", 4, "#14161a"],
+	"Emelec": ["#0b4ea2", "#b0b7c3", "#f5f7fa", 1, "#0b4ea2"],
+	"Independiente del Valle": ["#14161a", "#0b5ba8", "#e91e63", 0, "#14161a"],
+	"El Nacional": ["#d91a2a", "#0b2559", "#f5c400", 1, "#d91a2a"],
+	"Aucas": ["#f5c400", "#c81d25", "#111111", 4, "#d91a2a"],
+	"Delfín": ["#0b4ea2", "#f5c400", "#f5f7fa", 4, "#0b4ea2"],
+	"Universidad Católica": ["#6eb8e8", "#f5f7fa", "#0b2559", 4, "#f5f7fa"],
+	"Macará": ["#6eb8e8", "#0b2559", "#f5f7fa", 4, "#0b2559"],
+	"Técnico Universitario": ["#d91a2a", "#f5f7fa", "#111111", 0, "#f5f7fa"],
+	"Deportivo Cuenca": ["#d91a2a", "#14161a", "#f5c400", 4, "#14161a"],
+	"Orense": ["#0f7a3d", "#c9a227", "#f5f7fa", 4, "#0f7a3d"],
+	"Mushuc Runa": ["#f5f7fa", "#0f7a3d", "#d91a2a", 4, "#0f7a3d"],
+	"Libertad": ["#f36c21", "#14161a", "#f5f7fa", 4, "#14161a"],
+	"Imbabura": ["#0b4ea2", "#d91a2a", "#f5f7fa", 3, "#0b4ea2"],
+	"Cumbayá": ["#16a39a", "#f5f7fa", "#14161a", 4, "#16a39a"],
+
+	# === ESPAÑA (LaLiga) ===
+	"Real Madrid": ["#f5f7fa", "#14161a", "#c9a227", 4, "#f5f7fa"],
+	"Barcelona": ["#004d98", "#a50044", "#edbb00", 0, "#002b5c"],
+	"Atlético de Madrid": ["#d91a2a", "#f5f7fa", "#0b3c8c", 0, "#0b4ea2"],
+	"Athletic Club": ["#d91a2a", "#f5f7fa", "#14161a", 0, "#14161a"],
+	"Real Sociedad": ["#0067b1", "#f5f7fa", "#0b2559", 0, "#f5f7fa"],
+	"Real Betis": ["#0bb363", "#f5f7fa", "#14161a", 0, "#f5f7fa"],
+	"Villarreal": ["#ffe114", "#005187", "#005187", 4, "#ffe114"],
+	"Valencia": ["#f5f7fa", "#14161a", "#f36c21", 4, "#14161a"],
+	"Sevilla": ["#f5f7fa", "#d91a2a", "#14161a", 4, "#f5f7fa"],
+	"Girona": ["#d91a2a", "#f5f7fa", "#0b4ea2", 0, "#0b4ea2"],
+	"Celta": ["#8ecae6", "#f5f7fa", "#d91a2a", 4, "#f5f7fa"],
+	"Osasuna": ["#d91a2a", "#0b2559", "#14161a", 4, "#0b2559"],
+	"Getafe": ["#0b4ea2", "#f5f7fa", "#d91a2a", 4, "#0b4ea2"],
+	"Alavés": ["#0056a3", "#f5f7fa", "#14161a", 0, "#0056a3"],
+	"Rayo Vallecano": ["#f5f7fa", "#d91a2a", "#c9a227", 1, "#f5f7fa"],
+	"Mallorca": ["#d91a2a", "#14161a", "#c9a227", 4, "#14161a"],
+	"Las Palmas": ["#f5d000", "#0b4ea2", "#f5f7fa", 4, "#0b4ea2"],
+	"Espanyol": ["#007fc8", "#f5f7fa", "#d91a2a", 0, "#0b4ea2"],
+	"Valladolid": ["#6f2d8c", "#f5f7fa", "#c9a227", 0, "#f5f7fa"],
+	"Leganés": ["#0056a3", "#f5f7fa", "#0f7a3d", 0, "#f5f7fa"],
+
+	# === INGLATERRA (Premier League) ===
+	"Manchester City": ["#6cabdd", "#f5f7fa", "#1c2c5b", 4, "#f5f7fa"],
+	"Arsenal": ["#ef0107", "#f5f7fa", "#063672", 4, "#f5f7fa"],
+	"Liverpool": ["#c8102e", "#f5f7fa", "#f6eb61", 4, "#c8102e"],
+	"Aston Villa": ["#670e36", "#95bfe5", "#f5f7fa", 4, "#f5f7fa"],
+	"Tottenham": ["#f5f7fa", "#132257", "#132257", 4, "#132257"],
+	"Chelsea": ["#034694", "#f5f7fa", "#dba111", 4, "#034694"],
+	"Newcastle": ["#14161a", "#f5f7fa", "#00b2a9", 0, "#14161a"],
+	"Manchester United": ["#da291c", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"West Ham": ["#7a263a", "#1bb1e7", "#f3d459", 4, "#f5f7fa"],
+	"Brighton": ["#0057b8", "#f5f7fa", "#ffcd00", 0, "#0057b8"],
+	"Bournemouth": ["#da291c", "#14161a", "#c9a227", 0, "#14161a"],
+	"Crystal Palace": ["#1b458f", "#c4122e", "#f5f7fa", 0, "#1b458f"],
+	"Wolverhampton": ["#fdb913", "#14161a", "#f5f7fa", 4, "#14161a"],
+	"Fulham": ["#f5f7fa", "#14161a", "#cc0000", 4, "#14161a"],
+	"Everton": ["#003399", "#f5f7fa", "#003399", 4, "#f5f7fa"],
+	"Brentford": ["#e30613", "#f5f7fa", "#14161a", 0, "#14161a"],
+	"Nottingham Forest": ["#dd0000", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"Leicester": ["#003090", "#f5f7fa", "#fdbe11", 4, "#f5f7fa"],
+	"Ipswich": ["#0044a9", "#f5f7fa", "#d91a2a", 4, "#f5f7fa"],
+	"Southampton": ["#d71920", "#f5f7fa", "#14161a", 0, "#14161a"],
+
+	# === ITALIA (Serie A) ===
+	"Inter": ["#010e80", "#14161a", "#f5c400", 0, "#14161a"],
+	"AC Milan": ["#fb090b", "#14161a", "#f5f7fa", 0, "#14161a"],
+	"Juventus": ["#f5f7fa", "#14161a", "#c9a227", 0, "#f5f7fa"],
+	"Napoli": ["#12a0d7", "#f5f7fa", "#003c82", 4, "#f5f7fa"],
+	"Roma": ["#8e1f2f", "#f0bc42", "#f5f7fa", 4, "#8e1f2f"],
+	"Lazio": ["#87d8f7", "#f5f7fa", "#0b2559", 4, "#f5f7fa"],
+	"Atalanta": ["#1e71b8", "#14161a", "#f5f7fa", 0, "#14161a"],
+	"Fiorentina": ["#482e92", "#f5f7fa", "#c9a227", 4, "#482e92"],
+	"Bologna": ["#a21c26", "#1a2f48", "#f5f7fa", 0, "#f5f7fa"],
+	"Torino": ["#8a1e03", "#f5f7fa", "#c9a227", 4, "#f5f7fa"],
+	"Monza": ["#e30613", "#f5f7fa", "#14161a", 4, "#e30613"],
+	"Genoa": ["#9e1b32", "#003057", "#c9a227", 3, "#003057"],
+	"Cagliari": ["#a31c24", "#002350", "#f5f7fa", 3, "#002350"],
+	"Hellas Verona": ["#0033a0", "#ffdd00", "#f5f7fa", 4, "#0033a0"],
+	"Udinese": ["#f5f7fa", "#14161a", "#c9a227", 0, "#14161a"],
+	"Empoli": ["#00579c", "#f5f7fa", "#c9a227", 4, "#00579c"],
+	"Lecce": ["#f5c400", "#c81d25", "#0b2559", 0, "#0b2559"],
+	"Parma": ["#f5f7fa", "#14161a", "#f5c400", 4, "#f5f7fa"],
+	"Como": ["#005baa", "#f5f7fa", "#14161a", 4, "#005baa"],
+	"Venezia": ["#14161a", "#f36c21", "#0f7a3d", 4, "#14161a"],
+
+	# === ALEMANIA (Bundesliga) ===
+	"Bayer Leverkusen": ["#14161a", "#e32221", "#f5f7fa", 4, "#14161a"],
+	"Bayern": ["#dc052d", "#f5f7fa", "#0066b2", 4, "#dc052d"],
+	"Stuttgart": ["#f5f7fa", "#e32219", "#14161a", 2, "#f5f7fa"],
+	"RB Leipzig": ["#f5f7fa", "#dd0741", "#001f47", 4, "#dd0741"],
+	"Borussia Dortmund": ["#fde100", "#14161a", "#f5f7fa", 4, "#14161a"],
+	"Eintracht Frankfurt": ["#14161a", "#e1000f", "#f5f7fa", 0, "#14161a"],
+	"Hoffenheim": ["#1961b5", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"Heidenheim": ["#e2001a", "#003087", "#f5f7fa", 0, "#003087"],
+	"Werder Bremen": ["#1d9053", "#f5f7fa", "#14161a", 0, "#f5f7fa"],
+	"Freiburg": ["#d91a2a", "#14161a", "#f5f7fa", 4, "#d91a2a"],
+	"Augsburg": ["#f5f7fa", "#ba3733", "#46714d", 4, "#f5f7fa"],
+	"Wolfsburg": ["#65b32e", "#f5f7fa", "#14161a", 3, "#65b32e"],
+	"Mönchengladbach": ["#f5f7fa", "#14161a", "#0f7a3d", 4, "#f5f7fa"],
+	"Union Berlin": ["#d4011d", "#f5f7fa", "#f5c400", 4, "#d4011d"],
+	"Bochum": ["#005ca9", "#f5f7fa", "#14161a", 4, "#0b2559"],
+	"Mainz": ["#c3141e", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"St. Pauli": ["#624839", "#f5f7fa", "#d91a2a", 4, "#624839"],
+	"Holstein Kiel": ["#0066b2", "#f5f7fa", "#d91a2a", 4, "#f5f7fa"],
+
+	# === FRANCIA (Ligue 1) ===
+	"Paris Saint-Germain": ["#004170", "#da291c", "#f5f7fa", 4, "#004170"],
+	"Marseille": ["#f5f7fa", "#2faee0", "#f5f7fa", 4, "#f5f7fa"],
+	"Monaco": ["#e51b24", "#f5f7fa", "#c9a227", 1, "#f5f7fa"],
+	"Olympique Lyonnais": ["#f5f7fa", "#da291c", "#14387f", 4, "#f5f7fa"],
+	"Lille": ["#e01e13", "#0b2559", "#f5f7fa", 4, "#0b2559"],
+	"Lens": ["#f5c400", "#d91a2a", "#14161a", 0, "#d91a2a"],
+	"Nice": ["#d91a2a", "#14161a", "#f5f7fa", 0, "#14161a"],
+	"Rennes": ["#d91a2a", "#14161a", "#f5f7fa", 4, "#14161a"],
+	"Reims": ["#d71920", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"Strasbourg": ["#0066b3", "#f5f7fa", "#d91a2a", 4, "#f5f7fa"],
+	"Brest": ["#e31b23", "#f5f7fa", "#14161a", 4, "#e31b23"],
+	"Nantes": ["#fce500", "#00843d", "#f5f7fa", 4, "#fce500"],
+	"Toulouse": ["#663399", "#f5f7fa", "#14161a", 4, "#663399"],
+	"Montpellier": ["#002b5c", "#f36c21", "#f5f7fa", 4, "#002b5c"],
+	"Auxerre": ["#f5f7fa", "#0055a4", "#f5f7fa", 4, "#f5f7fa"],
+	"Saint-Étienne": ["#00994c", "#f5f7fa", "#14161a", 4, "#00994c"],
+	"Angers": ["#14161a", "#f5f7fa", "#c9a227", 0, "#14161a"],
+	"Le Havre": ["#5cb2e0", "#0b2559", "#f5f7fa", 3, "#0b2559"],
+
+	# === COLOMBIA (Liga BetPlay) ===
+	"Millonarios": ["#004ea8", "#f5f7fa", "#c9a227", 4, "#f5f7fa"],
+	"Atlético Nacional": ["#00843d", "#f5f7fa", "#14161a", 0, "#f5f7fa"],
+	"Junior": ["#d91a2a", "#f5f7fa", "#0b2559", 0, "#0b2559"],
+	"Santa Fe": ["#d91a2a", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"América de Cali": ["#d91a2a", "#f5f7fa", "#14161a", 4, "#d91a2a"],
+	"Independiente Medellín": ["#d91a2a", "#0b2559", "#f5f7fa", 4, "#0b2559"],
+	"Deportivo Cali": ["#0f7a3d", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"Deportes Tolima": ["#6e1d2b", "#d4af37", "#f5f7fa", 4, "#6e1d2b"],
+	"Once Caldas": ["#f5f7fa", "#0f7a3d", "#d91a2a", 4, "#f5f7fa"],
+	"Águilas Doradas": ["#d4af37", "#14161a", "#f5f7fa", 4, "#d4af37"],
+	"Deportivo Pereira": ["#f5c400", "#d91a2a", "#14161a", 0, "#d91a2a"],
+	"La Equidad": ["#0f7a3d", "#f5f7fa", "#14161a", 4, "#0f7a3d"],
+	"Bucaramanga": ["#f5d000", "#0f7a3d", "#14161a", 4, "#0f7a3d"],
+	"Envigado": ["#f36c21", "#0f7a3d", "#f5f7fa", 4, "#f36c21"],
+	"Jaguares": ["#48a9e6", "#f5f7fa", "#f5c400", 4, "#48a9e6"],
+	"Alianza": ["#14161a", "#f5c400", "#f5f7fa", 2, "#14161a"],
+	"Patriotas": ["#d91a2a", "#0f7a3d", "#14161a", 4, "#14161a"],
+	"Boyacá Chicó": ["#f36c21", "#0b4ea2", "#f5f7fa", 4, "#0b4ea2"],
+	"Fortaleza CEIF": ["#f5f7fa", "#0b3c8c", "#d91a2a", 4, "#0b2559"],
+	"Deportivo Pasto": ["#d91a2a", "#0b3c8c", "#f5f7fa", 4, "#0b3c8c"],
+
+	# === ARGENTINA (Liga Profesional) ===
+	"River Plate": ["#f5f7fa", "#d91a2a", "#14161a", 1, "#14161a"],
+	"Boca Juniors": ["#0033a0", "#f5c400", "#f5f7fa", 2, "#0033a0"],
+	"Racing Club": ["#6eb8e8", "#f5f7fa", "#0b2559", 0, "#0b2559"],
+	"Independiente": ["#d91a2a", "#f5f7fa", "#0b2559", 4, "#0b2559"],
+	"San Lorenzo": ["#0b2d6b", "#d91a2a", "#f5f7fa", 0, "#0b2d6b"],
+	"Vélez Sarsfield": ["#f5f7fa", "#004ea8", "#f5f7fa", 4, "#f5f7fa"],
+	"Estudiantes": ["#d91a2a", "#f5f7fa", "#14161a", 0, "#14161a"],
+	"Gimnasia": ["#f5f7fa", "#0b2559", "#f5f7fa", 2, "#f5f7fa"],
+	"Newell": ["#d91a2a", "#14161a", "#f5f7fa", 3, "#14161a"],
+	"Rosario Central": ["#f5c400", "#0b3c8c", "#f5f7fa", 0, "#0b3c8c"],
+	"Huracán": ["#f5f7fa", "#d91a2a", "#f5f7fa", 4, "#f5f7fa"],
+	"Talleres": ["#0b2559", "#f5f7fa", "#c9a227", 0, "#f5f7fa"],
+	"Belgrano": ["#5cb8e6", "#14161a", "#f5f7fa", 4, "#14161a"],
+	"Lanús": ["#6e1d2b", "#f5f7fa", "#c9a227", 4, "#6e1d2b"],
+	"Banfield": ["#f5f7fa", "#0f7a3d", "#f5f7fa", 1, "#f5f7fa"],
+	"Argentinos Juniors": ["#d91a2a", "#f5f7fa", "#0b2559", 1, "#d91a2a"],
+	"Defensa y Justicia": ["#f5d000", "#0f7a3d", "#f5f7fa", 4, "#0f7a3d"],
+	"Godoy Cruz": ["#0b5ba8", "#f5f7fa", "#14161a", 0, "#0b5ba8"],
+
+	# === BRASIL (Brasileirão) ===
+	"Palmeiras": ["#006437", "#f5f7fa", "#c9a227", 4, "#f5f7fa"],
+	"Flamengo": ["#c8102e", "#14161a", "#f5f7fa", 2, "#f5f7fa"],
+	"Atlético Mineiro": ["#14161a", "#f5f7fa", "#c9a227", 0, "#14161a"],
+	"São Paulo": ["#f5f7fa", "#d91a2a", "#14161a", 2, "#f5f7fa"],
+	"Fluminense": ["#7a1428", "#0f7a3d", "#f5f7fa", 0, "#f5f7fa"],
+	"Botafogo": ["#14161a", "#f5f7fa", "#c9a227", 0, "#14161a"],
+	"Grêmio": ["#0d80bf", "#14161a", "#f5f7fa", 0, "#14161a"],
+	"Internacional": ["#d91a2a", "#f5f7fa", "#14161a", 4, "#f5f7fa"],
+	"Cruzeiro": ["#0055a4", "#f5f7fa", "#c9a227", 4, "#f5f7fa"],
+	"Corinthians": ["#f5f7fa", "#14161a", "#c9a227", 4, "#14161a"],
+	"Athletico Paranaense": ["#d91a2a", "#14161a", "#f5f7fa", 1, "#14161a"],
+	"Bahia": ["#f5f7fa", "#0066b3", "#d91a2a", 2, "#0066b3"],
+	"Vasco da Gama": ["#14161a", "#f5f7fa", "#d91a2a", 1, "#14161a"],
+	"Fortaleza": ["#0b4ea2", "#d91a2a", "#f5f7fa", 2, "#0b4ea2"],
+	"Bragantino": ["#f5f7fa", "#d91a2a", "#f5c400", 4, "#d91a2a"],
+	"Cuiabá": ["#006837", "#f5c400", "#f5f7fa", 4, "#006837"],
+	"Vitória": ["#d91a2a", "#14161a", "#f5f7fa", 2, "#14161a"],
+	"Juventude": ["#0f7a3d", "#f5f7fa", "#14161a", 0, "#0f7a3d"],
+	"Criciúma": ["#f5c400", "#14161a", "#f5f7fa", 2, "#14161a"],
+	"Atlético Goianiense": ["#d91a2a", "#14161a", "#f5f7fa", 2, "#14161a"],
+
+	# === ESTADOS UNIDOS (MLS) ===
+	"Inter Miami": ["#f7b5cd", "#14161a", "#f5f7fa", 4, "#f7b5cd"],
+	"Columbus Crew": ["#fce300", "#14161a", "#f5f7fa", 4, "#14161a"],
+	"LAFC": ["#14161a", "#c39e6d", "#f5f7fa", 4, "#14161a"],
+	"LA Galaxy": ["#f5f7fa", "#00245d", "#ffd200", 1, "#f5f7fa"],
+	"Seattle Sounders": ["#5d9741", "#005595", "#f5f7fa", 4, "#005595"],
+	"New York City": ["#6cace4", "#041e42", "#f5781e", 4, "#6cace4"],
+	"New York Red Bulls": ["#f5f7fa", "#ed1e36", "#ffc800", 4, "#ed1e36"],
+	"Atlanta United": ["#80000a", "#14161a", "#a19060", 0, "#14161a"],
+	"Cincinnati": ["#003087", "#fe5000", "#f5f7fa", 4, "#003087"],
+	"Philadelphia Union": ["#071b2c", "#b19b69", "#58a6ff", 4, "#071b2c"],
+	"Nashville": ["#ece83a", "#1f1646", "#f5f7fa", 4, "#ece83a"],
+	"Orlando City": ["#633492", "#f5f7fa", "#c9a227", 4, "#633492"],
+	"St. Louis": ["#dd004a", "#0b2559", "#f5f7fa", 4, "#0b2559"],
+	"Houston Dynamo": ["#ff6b00", "#14161a", "#f5f7fa", 4, "#ff6b00"],
+	"Real Salt Lake": ["#b30838", "#013a81", "#f1cb00", 4, "#013a81"],
+	"Portland Timbers": ["#00482b", "#d69a00", "#f5f7fa", 4, "#00482b"],
+	"Vancouver Whitecaps": ["#f5f7fa", "#00245e", "#9dc2ea", 4, "#00245e"],
+	"Minnesota United": ["#5c768d", "#9bc4e2", "#14161a", 4, "#8a99a8"],
 }
 
-# Signature real stars for flagship clubs (rest generated realistically from regional names)
 const STAR_PLAYERS := {
 	"UY_00": [["Washington Aguerre", "POR", 1, 75, 31], ["Javier Méndez", "DEF", 23, 75, 29], ["Guzmán Rodríguez", "DEF", 4, 76, 24], ["Maximiliano Olivera", "DEF", 15, 76, 32], ["Damián García", "MED", 5, 77, 21], ["Leonardo Fernández", "MED", 8, 82, 26], ["Maximiliano Silvera", "DEL", 11, 77, 27]],
 	"UY_01": [["Luis Mejía", "POR", 12, 76, 33], ["Sebastián Coates", "DEF", 4, 79, 34], ["Diego Polenta", "DEF", 23, 74, 32], ["Christian Oliva", "MED", 19, 76, 28], ["Mauricio Pereyra", "MED", 10, 76, 34], ["Rubén Bentancourt", "DEL", 9, 75, 31], ["Nicolás López", "DEL", 7, 78, 31]],
@@ -299,15 +491,15 @@ static func ensure_registered(gd: Node) -> void:
 	if clubs_dict == null or by_lg == null or leagues_arr == null:
 		return
 
-	# 1. Register all 8 new leagues and their 137 clubs
+	# 1. Register all 8 new leagues and their 137 clubs using TYPED Array[Dictionary]!
 	for lg_def in EXTRA_LEAGUES:
 		var lid := str(lg_def["id"])
 		var teams_raw: Array = lg_def["teams"]
-		var list_for_lg: Array = []
+		var list_for_lg: Array[Dictionary] = []
 		for idx in range(teams_raw.size()):
 			var e: Array = teams_raw[idx]
 			var cid := "%s_%02d" % [lid, idx]
-			var club_d := {
+			var club_d: Dictionary = {
 				"id": cid,
 				"name": str(e[0]),
 				"short": str(e[1]),
@@ -329,6 +521,7 @@ static func ensure_registered(gd: Node) -> void:
 				"budget": float(int(e[6]) - 60) * 1.4,
 				"is_national": false,
 				"stadium": str(e[7]),
+				"shorts": str(e[8]) if e.size() > 8 else str(e[3]),
 			}
 			clubs_dict[cid] = club_d
 			list_for_lg.append(club_d)
@@ -356,19 +549,34 @@ static func ensure_registered(gd: Node) -> void:
 				"region": str(lg_def["region"]),
 			})
 
-	# 2. Apply authentic Ecuador LigaPro Serie A kit colors/patterns
+	# 2. Apply ALL 10 authentic kit sheets (ES, EN, IT, DE, FR, CO, US, AR, BR, EC)
+	var sorted_keys: Array[String] = []
+	for k in ALL_KIT_OVERRIDES.keys():
+		sorted_keys.append(str(k))
+	sorted_keys.sort_custom(func(a: String, b: String) -> bool: return a.length() > b.length())
+
 	for cid in clubs_dict.keys():
 		var c: Dictionary = clubs_dict[cid]
-		if str(c.get("league_id", "")) == "EC":
-			var cname := str(c.get("name", ""))
-			for key in EC_KIT_OVERRIDES.keys():
-				if cname.to_lower().find(key.to_lower()) != -1 or key.to_lower().find(cname.to_lower()) != -1:
-					var k: Array = EC_KIT_OVERRIDES[key]
-					c["primary"] = str(k[0])
-					c["secondary"] = str(k[1])
-					c["accent"] = str(k[2])
-					c["pattern"] = int(k[3])
-					break
+		var cname := str(c.get("name", "")).to_lower()
+		for key in sorted_keys:
+			var kl := key.to_lower()
+			if kl == "inter" and cname.find("miami") != -1:
+				continue
+			if kl == "inter" and cname.find("barinas") != -1:
+				continue
+			if kl == "inter" and cname.find("internacional") != -1:
+				continue
+			if kl == "junior" and (cname.find("boca") != -1 or cname.find("argentinos") != -1 or cname.find("rampla") != -1):
+				continue
+			if cname.find(kl) != -1:
+				var k: Array = ALL_KIT_OVERRIDES[key]
+				c["primary"] = str(k[0])
+				c["secondary"] = str(k[1])
+				c["accent"] = str(k[2])
+				c["pattern"] = int(k[3])
+				if k.size() > 4:
+					c["shorts"] = str(k[4])
+				break
 
 
 static func is_extra_club(club_id: String) -> bool:
@@ -386,6 +594,35 @@ static func get_league_logo_path(league_id: String) -> String:
 		if str(lg_def["id"]) == league_id:
 			return str(lg_def["crest"])
 	return ""
+
+
+static func make_league_logo(league_id: String, px_size: int = 28) -> Control:
+	var p := get_league_logo_path(league_id)
+	var holder := PanelContainer.new()
+	holder.custom_minimum_size = Vector2(px_size, px_size)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.95, 0.97, 1.0, 0.95)
+	sb.corner_radius_top_left = 6
+	sb.corner_radius_top_right = 6
+	sb.corner_radius_bottom_left = 6
+	sb.corner_radius_bottom_right = 6
+	sb.content_margin_left = 2
+	sb.content_margin_right = 2
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	holder.add_theme_stylebox_override("panel", sb)
+	if not p.is_empty() and ResourceLoader.exists(p):
+		var tex := load(p) as Texture2D
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(tr)
+	return holder
 
 
 static func build_squad(club: Dictionary) -> Array[Dictionary]:
@@ -409,7 +646,6 @@ static func build_squad(club: Dictionary) -> Array[Dictionary]:
 	var used_nums: Dictionary = {}
 	var out: Array[Dictionary] = []
 
-	# Insert known real stars into matching slots first
 	var filled_slots: Dictionary = {}
 	for st in stars:
 		var spos := str(st[1])
@@ -462,15 +698,12 @@ static func _make_player(pname: String, pos: String, num: int, ovr: int, age: in
 
 
 static func get_club_tactics(club_id: String, club_ovr: int = 75) -> Dictionary:
-	## Unique tactical AI identity per club/nation driving defensive line height,
-	## pressing trigger distance, attacking width, and pass directness in match_3d.
 	var h: int = abs(club_id.hash())
 	var styles: Array[String] = ["pressing", "possession", "counter", "wing_play", "balanced"]
 	var style: String = styles[h % styles.size()]
 	var formations: Array[String] = ["4-3-3", "4-2-3-1", "4-4-2", "3-5-2", "5-3-2"]
 	var formation: String = formations[(h / 7) % formations.size()]
 
-	# Iconic tactical overrides for famous teams
 	if club_id in ["ES_00", "ES_01", "NL_02", "NT_05", "EN_01", "DE_00"]:
 		style = "possession"
 	elif club_id in ["PT_00", "EN_00", "DE_01", "TR_00", "NT_07", "NT_01"]:
@@ -511,7 +744,6 @@ static func get_club_tactics(club_id: String, club_ovr: int = 75) -> Dictionary:
 			width_mult = 1.0
 			pass_direct = 0.50
 
-	# Slightly higher defensive confidence for stronger teams
 	line_height += clampf(float(club_ovr - 75) * 0.25, -2.5, 3.0)
 	return {
 		"style": style,

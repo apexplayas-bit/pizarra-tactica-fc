@@ -222,6 +222,18 @@ func _rebuild_ui() -> void:
 	center_v.add_theme_constant_override("separation", 8)
 	mid_h.add_child(center_v)
 
+	# Selected League Logo + Name Pill
+	var sel_lg_dict: Dictionary = GameData.leagues[posmod(cur_lg_idx, lg_count)]
+	var lg_info_row := HBoxContainer.new()
+	lg_info_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	lg_info_row.add_theme_constant_override("separation", 8)
+	center_v.add_child(lg_info_row)
+	lg_info_row.add_child(ExtraLeaguesScript.make_league_logo(str(sel_lg_dict.get("id", "")), 30))
+	var lg_name_lbl := Label.new()
+	lg_name_lbl.text = "%s — %s (%d/%d)" % [str(sel_lg_dict.get("country", "")), str(sel_lg_dict.get("name", "")), posmod(cur_lg_idx, lg_count) + 1, lg_count]
+	UiTheme.style_heading(lg_name_lbl, 13, Color.WHITE)
+	lg_info_row.add_child(lg_name_lbl)
+
 	# Simple, rock-solid League Selector Bar (zero nested anchors inside Button!)
 	var lg_bar_p := PanelContainer.new()
 	lg_bar_p.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.09, 0.15, 0.92), COL_CYAN if active_side == 0 else COL_CORAL, 10, 6, 4, 1))

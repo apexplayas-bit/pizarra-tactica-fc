@@ -390,9 +390,13 @@ func _build_glb_character(
 			mat_jersey.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat_jersey.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(1, mat_jersey)
-		# Surface 2: Shorts
+		# Surface 2: Shorts (use authentic club shorts color from kit sheets when available)
 		if surf_cnt > 2:
 			var shorts_col := secondary.darkened(0.08) if secondary.get_luminance() > 0.25 else primary.darkened(0.20)
+			if not is_goalkeeper and not club_id.is_empty():
+				var _sh_hex := str(GameData.get_club(club_id).get("shorts", ""))
+				if not _sh_hex.is_empty():
+					shorts_col = Color(_sh_hex)
 			var mat_shorts := _make_stylized_mat(shorts_col, 0.76, false, 0.10)
 			mat_shorts.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat_shorts.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY

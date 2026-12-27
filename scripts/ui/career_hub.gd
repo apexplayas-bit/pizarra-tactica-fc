@@ -191,6 +191,7 @@ func _build_club_selection(parent: Control) -> void:
 	if ResourceLoader.exists(str(cur_lg["flag"])):
 		flag_tr.texture = load(str(cur_lg["flag"]))
 	info_h.add_child(flag_tr)
+	info_h.add_child(ExtraLeaguesScript.make_league_logo(str(cur_lg["id"]), 44))
 
 	var info_txt := Label.new()
 	info_txt.text = "%s  •  %s  |  Copa: %s  |  Continental: %s" % [
