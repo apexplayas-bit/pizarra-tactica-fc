@@ -44,6 +44,19 @@ var _corner_timer: float = 0.0
 var _run_phase: float = 0.0
 var _idle_phase: float = 0.0
 var _celeb_style: int = 0
+var _lean_angle: float = 0.0
+var _stumble_timer: float = 0.0
+var _feint_timer: float = 0.0
+var feint_cooldown: float = 0.0
+var _prev_facing_dir: Vector3 = Vector3(1, 0, 0)
+var _shoulder_vel: Vector3 = Vector3.ZERO
+var look_target_world: Vector3 = Vector3.ZERO
+var has_look_target: bool = false
+var is_jockeying: bool = false
+var is_calling_pass: bool = false
+var _prev_speed: float = 0.0
+var _pitch_lean: float = 0.0
+var _head_yaw: float = 0.0
 
 # Rig hierarchy
 var _visual_root: Node3D
@@ -428,9 +441,16 @@ func _build_glb_character(
 			mat_socks.cull_mode = BaseMaterial3D.CULL_BACK
 			mat_socks.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(3, mat_socks)
-		# Surface 4: Modern cleats
+		# Surface 4: Modern cleats (equipped Shop boots on user's home team!)
 		if surf_cnt > 4:
-			var mat_boots := _make_stylized_mat(boot_col, 0.30, false, 0.12)
+			var final_boot_col := boot_col
+			if team_id == 0 and ResourceLoader.exists("res://scripts/data/shop_data.gd"):
+				var sd_b := load("res://scripts/data/shop_data.gd")
+				if sd_b != null:
+					var eq_b: Color = sd_b.get_equipped_boot_color()
+					if eq_b.a > 0.5:
+						final_boot_col = eq_b
+			var mat_boots := _make_stylized_mat(final_boot_col, 0.30, false, 0.12)
 			mat_boots.metallic = 0.12
 			mesh_inst.set_surface_override_material(4, mat_boots)
 
@@ -1120,18 +1140,48 @@ func is_diving() -> bool:
 	return _dive_timer > 0.0
 
 
+func trigger_stumble(duration := 0.36) -> void:
+	if _stumble_timer < duration:
+		_stumble_timer = duration
+
+
+func is_stumbling() -> bool:
+	return _stumble_timer > 0.0
+
+
+func trigger_feint() -> void:
+	if feint_cooldown > 0.0:
+		return
+	_feint_timer = 0.24
+	feint_cooldown = 0.72
+
+
+func apply_shoulder_nudge(dir: Vector3, strength: float) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length_squared() < 0.001:
+		return
+	_shoulder_vel += d.normalized() * clampf(strength, 0.4, 5.2)
+
+
 func reset_pose() -> void:
 	_kick_timer = 0.0
 	_tackle_timer = 0.0
 	_skill_timer = 0.0
 	_dive_timer = 0.0
+	_stumble_timer = 0.0
+	_feint_timer = 0.0
+	feint_cooldown = 0.0
+	_lean_angle = 0.0
+	_shoulder_vel = Vector3.ZERO
 	stun_timer = 0.0
 	is_sprinting = false
 	has_ball = false
 	velocity = Vector3.ZERO
 	facing_dir = Vector3(1.0 if team_id == 0 else -1.0, 0.0, 0.0)
+	_prev_facing_dir = facing_dir
 	if _visual_root != null:
 		_visual_root.rotation.y = atan2(facing_dir.x, facing_dir.z)
+		_visual_root.rotation.z = 0.0
 	if _body_pivot != null:
 		_body_pivot.position = Vector3.ZERO
 		_body_pivot.rotation = Vector3.ZERO
@@ -1229,9 +1279,14 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		_body_pivot.rotation.x = 0.10 if _dive_height_mode == 2 else 0.18
 		_body_pivot.position.y = (0.05 if _dive_height_mode == 0 else 0.18) + arc * peak_y
 		_body_pivot.position.x = lateral_reach
-		# Full-stretch goalkeeper arms + tucked trail knee
-		_add_bone_rot(_b_l_arm, Vector3(-1.35 * arc, 0.0, -0.45 * arc))
-		_add_bone_rot(_b_r_arm, Vector3(-1.35 * arc, 0.0, 0.45 * arc))
+		# Full-stretch goalkeeper arms (asymmetric top-corner hand-over reach) + tucked trail knee
+		var top_ext := 1.52 if _dive_height_mode == 2 else 1.35
+		var l_reach := top_ext if _dive_dir > 0.0 else 1.18
+		var r_reach := top_ext if _dive_dir < 0.0 else 1.18
+		if _dive_height_mode == 2:
+			_add_bone_rot(_b_spine, Vector3(-0.14 * arc, 0.0, -_dive_dir * 0.14 * arc))
+		_add_bone_rot(_b_l_arm, Vector3(-l_reach * arc, 0.0, -0.48 * arc))
+		_add_bone_rot(_b_r_arm, Vector3(-r_reach * arc, 0.0, 0.48 * arc))
 		_add_bone_rot(_b_l_leg, Vector3(-0.38 * arc, 0.0, 0.0))
 		_add_bone_rot(_b_r_leg, Vector3(-0.22 * arc, 0.0, 0.0))
 		return
@@ -1360,6 +1415,32 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		_add_bone_rot(_b_spine, Vector3(0.11 * sin(prog * PI), torso_twist, 0.0))
 		_body_pivot.position.y = maxf(_body_pivot.position.y, 0.06 * sin(prog * PI))
 
+	# 9. Acceleration / Braking pitch lean on spine (subtle, anatomical)
+	var accel := (horiz_speed - _prev_speed) / maxf(delta, 0.001)
+	_prev_speed = horiz_speed
+	var target_pitch := clampf(accel * 0.011, -0.10, 0.12)
+	_pitch_lean = lerpf(_pitch_lean, target_pitch, minf(1.0, delta * 9.0))
+	if absf(_pitch_lean) > 0.005:
+		_add_bone_rot(_b_spine, Vector3(_pitch_lean, 0.0, 0.0))
+
+	# 10. Dynamic Head look-at-ball tracking (yaw clamped ±0.44 rad)
+	var target_hy := 0.0
+	if has_look_target and _dive_timer <= 0.0 and not conceded:
+		var to_b := Vector3(look_target_world.x - position.x, 0.0, look_target_world.z - position.z)
+		if to_b.length_squared() > 1.2:
+			var ang_b := atan2(to_b.x, to_b.z)
+			var ang_f := atan2(facing_dir.x, facing_dir.z)
+			target_hy = clampf(angle_difference(ang_f, ang_b), -0.44, 0.44)
+	_head_yaw = lerpf(_head_yaw, target_hy, minf(1.0, delta * 7.5))
+	if absf(_head_yaw) > 0.01:
+		_add_bone_rot(_b_head, Vector3(0.0, _head_yaw, 0.0))
+
+	# 11. Defensive athletic jockey crouch & off-ball runner calling-for-pass gesture
+	if is_jockeying and not has_ball and _dive_timer <= 0.0 and _tackle_timer <= 0.0:
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, -0.048, minf(1.0, delta * 10.0))
+	if is_calling_pass and not has_ball and _kick_timer <= 0.0 and _tackle_timer <= 0.0:
+		_add_bone_rot(_b_l_arm, Vector3(-0.85, 0.0, -0.18))
+
 
 func update_animation(delta: float, celebrating := false, conceded := false) -> void:
 	if is_sent_off:
@@ -1373,6 +1454,17 @@ func update_animation(delta: float, celebrating := false, conceded := false) -> 
 		stun_timer = maxf(0.0, stun_timer - delta)
 	if skill_cooldown > 0.0:
 		skill_cooldown = maxf(0.0, skill_cooldown - delta)
+	if _stumble_timer > 0.0:
+		_stumble_timer = maxf(0.0, _stumble_timer - delta)
+	if _feint_timer > 0.0:
+		_feint_timer = maxf(0.0, _feint_timer - delta)
+	if feint_cooldown > 0.0:
+		feint_cooldown = maxf(0.0, feint_cooldown - delta)
+	if _shoulder_vel.length_squared() > 0.01:
+		position += _shoulder_vel * delta
+		_shoulder_vel *= pow(0.84, delta * 60.0)
+	else:
+		_shoulder_vel = Vector3.ZERO
 
 	# Live stamina drain & recovery
 	if is_sprinting and not is_goalkeeper:
@@ -1389,10 +1481,26 @@ func update_animation(delta: float, celebrating := false, conceded := false) -> 
 		_select_arrow.rotation.y += delta * 2.4
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	var turn_delta := 0.0
 	if horiz_speed > 0.30 and _dive_timer <= 0.0 and _skill_timer <= 0.0:
-		facing_dir = Vector3(velocity.x, 0.0, velocity.z).normalized()
+		var new_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
+		turn_delta = angle_difference(atan2(_prev_facing_dir.x, _prev_facing_dir.z), atan2(new_dir.x, new_dir.z))
+		_prev_facing_dir = new_dir
+		facing_dir = new_dir
 		var target_yaw := atan2(facing_dir.x, facing_dir.z)
 		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_yaw, minf(1.0, delta * 15.0))
+	# Banking lean into sharp turns + stumble imbalance wobble
+	var target_lean := clampf(-turn_delta * horiz_speed * 0.085, -0.22, 0.22)
+	if _stumble_timer > 0.0:
+		target_lean += sin(_idle_phase * 9.0) * 0.18
+	elif _feint_timer > 0.0:
+		target_lean += (0.20 if sin(_idle_phase * 12.0) >= 0.0 else -0.20)
+	_lean_angle = lerpf(_lean_angle, target_lean, minf(1.0, delta * 12.0))
+	if _visual_root != null and _dive_timer <= 0.0:
+		_visual_root.rotation.z = _lean_angle
+	if _shadow_disc != null:
+		var air_s := 0.78 if (_header_timer > 0.12 or celebrating) else 1.0
+		_shadow_disc.scale = _shadow_disc.scale.lerp(Vector3(air_s, 1.0, air_s), minf(1.0, delta * 10.0))
 
 	if _use_glb_rig:
 		_update_glb_animation(delta, horiz_speed, celebrating, conceded)

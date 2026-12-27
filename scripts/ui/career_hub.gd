@@ -18,6 +18,7 @@ const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
 const ExtraLeaguesScript := preload("res://scripts/data/extra_leagues_data.gd")
 const ShopDataScript := preload("res://scripts/data/shop_data.gd")
+const CareerExtrasScript := preload("res://scripts/data/career_extras.gd")
 const NT_STATE_PATH := "user://nt_career_state.json"
 
 var _local_nt_id := ""
@@ -32,6 +33,8 @@ func _ready() -> void:
 	theme = UiTheme.theme_main
 	AudioManager.set_menu_music()
 	_rebuild_screen()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _rebuild_screen() -> void:
@@ -955,6 +958,52 @@ func _build_tab_plantilla(parent: Control) -> void:
 	)
 	left_v.add_child(btn_best_xi)
 
+	var extra_row := HBoxContainer.new()
+	extra_row.add_theme_constant_override("separation", 6)
+	left_v.add_child(extra_row)
+
+	var btn_cantera := Button.new()
+	btn_cantera.text = "🌱 Cantera (+Juvenil)"
+	btn_cantera.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_cantera.custom_minimum_size = Vector2(0, 34)
+	btn_cantera.pressed.connect(func() -> void:
+		var kid: Dictionary = CareerExtrasScript.scout_youth_prospect(CareerManager.season * 10 + CareerManager.matchday + CareerManager.squad.size())
+		CareerManager.squad.append(kid)
+		CareerManager.save_now()
+		CareerExtrasScript.backup_career_slot(CareerManager)
+		status_toast = "🌱 Promovido de Cantera: %s (%s, %d años, POT %d)" % [str(kid["name"]), str(kid["pos"]), int(kid["age"]), int(kid["pot"])]
+		AudioManager.play_sfx("confirm")
+		_rebuild_screen()
+	)
+	extra_row.add_child(btn_cantera)
+
+	var btn_awards := Button.new()
+	btn_awards.text = "🏅 Premios DT"
+	btn_awards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_awards.custom_minimum_size = Vector2(0, 34)
+	btn_awards.pressed.connect(func() -> void:
+		var st_m := ShopDataScript.load_state()
+		var my_p := int(CareerManager.get_club_position()) if CareerManager.has_method("get_club_position") else 1
+		var aw := CareerExtrasScript.compute_season_awards(CareerManager.squad, str(st_m.get("manager_name", "DT")), str(GameData.get_club(CareerManager.club_id).get("name", "Club")), my_p)
+		status_toast = "🏅 Balón: %s | Bota: %s | Guante: %s | Mejor DT: %s" % [str(aw["ballon_dor"]), str(aw["golden_boot"]), str(aw["golden_glove"]), str(aw["best_manager"])]
+		AudioManager.play_sfx("click")
+		_rebuild_screen()
+	)
+	extra_row.add_child(btn_awards)
+
+	var btn_backup := Button.new()
+	btn_backup.text = "💾 Respaldo"
+	btn_backup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_backup.custom_minimum_size = Vector2(0, 34)
+	btn_backup.pressed.connect(func() -> void:
+		CareerExtrasScript.backup_career_slot(CareerManager)
+		var slot_idx := int(CareerManager.get("active_slot"))
+		status_toast = "💾 Respaldo guardado correctamente (ranura %d)." % (slot_idx + 1)
+		AudioManager.play_sfx("click")
+		_rebuild_screen()
+	)
+	extra_row.add_child(btn_backup)
+
 	# Weekly Training Bar
 	var tr_lbl := Label.new()
 	tr_lbl.text = "Entrenamiento Semanal (Nv. %d):" % CareerManager.training_level
@@ -1014,6 +1063,21 @@ func _build_tab_plantilla(parent: Control) -> void:
 			extra_tag += " [🟥 Susp]"
 		if str(p.get("contract_type", "permanent")) == "loan":
 			extra_tag += " [Cedido]"
+
+		var form_score := (int(p.get("morale", 75)) - 60) + int(p.get("goals", 0)) * 5 - int(p.get("injured_weeks", 0)) * 20
+		var form_l := Label.new()
+		if form_score >= 22:
+			form_l.text = "▲"
+			form_l.add_theme_color_override("font_color", Color(0.14, 0.90, 0.48))
+		elif form_score >= 8:
+			form_l.text = "▬"
+			form_l.add_theme_color_override("font_color", Color(0.96, 0.80, 0.22))
+		else:
+			form_l.text = "▼"
+			form_l.add_theme_color_override("font_color", Color(0.95, 0.30, 0.28))
+		form_l.custom_minimum_size = Vector2(18, 0)
+		form_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rh.add_child(form_l)
 
 		var name_l := Label.new()
 		name_l.text = "%s (%d)%s" % [str(p["name"]), int(p["age"]), extra_tag]

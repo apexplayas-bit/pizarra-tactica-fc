@@ -59,6 +59,8 @@ func _ready() -> void:
 	_load_editor_state()
 	_check_tournament_return()
 	_rebuild()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _load_editor_state() -> void:
@@ -145,9 +147,55 @@ func _rebuild() -> void:
 	UiTheme.style_heading(title, 26, UiTheme.COL_PURPLE)
 	hdr.add_child(title)
 
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(106, 0)
-	hdr.add_child(sp)
+	var b_guide := Button.new()
+	b_guide.text = "🎮 Guía"
+	b_guide.focus_mode = Control.FOCUS_NONE
+	b_guide.custom_minimum_size = Vector2(106, 40)
+	UiTheme.style_primary_button(b_guide, UiTheme.COL_ACCENT)
+	b_guide.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		var ov := ColorRect.new()
+		ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ov.color = Color(0.01, 0.02, 0.05, 0.82)
+		var cc := CenterContainer.new()
+		cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ov.add_child(cc)
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(460, 0)
+		card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.08, 0.14, 0.98), UiTheme.COL_ACCENT, 14, 22, 18, 2))
+		cc.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 8)
+		card.add_child(cv)
+		var gt := Label.new()
+		gt.text = "🎮 GUÍA RÁPIDA DE CONTROLES"
+		gt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(gt, 18, UiTheme.COL_GOLD)
+		cv.add_child(gt)
+		for row_txt in [
+			"• Pase + Sprint: ejecuta pared rápida 1-2 (el pasador pica al espacio)",
+			"• Pase cargado: centro elevado / cambio de frente automático",
+			"• Tiro colocado: curva con efecto Magnus hacia el segundo palo",
+			"• Tácticas Rápidas (arriba izq.): Presión Alta / Contraataque / Posesión",
+			"• Calidad Gráfica (Ajustes): Bajo / Medio / Alto para optimizar FPS",
+			"• Control Bluetooth / USB-C: oculta los botones táctiles automáticamente",
+		]:
+			var rl := Label.new()
+			rl.text = row_txt
+			rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			UiTheme.style_heading(rl, 12, Color(0.90, 0.94, 0.98))
+			cv.add_child(rl)
+		var b_ok := Button.new()
+		b_ok.text = "Cerrar"
+		b_ok.focus_mode = Control.FOCUS_NONE
+		b_ok.custom_minimum_size = Vector2(140, 36)
+		b_ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		UiTheme.style_primary_button(b_ok, UiTheme.COL_GOLD)
+		b_ok.pressed.connect(func() -> void: ov.queue_free())
+		cv.add_child(b_ok)
+		add_child(ov)
+	)
+	hdr.add_child(b_guide)
 
 	# Tabs
 	var tab_row := HBoxContainer.new()

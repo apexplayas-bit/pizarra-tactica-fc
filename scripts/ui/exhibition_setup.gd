@@ -40,6 +40,8 @@ func _ready() -> void:
 	difficulty_key = str(GameData.user_settings.get("difficulty", "aficionado"))
 	duration_sec = float(GameData.user_settings.get("duration_sec", 120.0))
 	_rebuild_ui()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _get_side_league(is_home: bool) -> Dictionary:
@@ -228,7 +230,7 @@ func _rebuild_ui() -> void:
 	lg_info_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	lg_info_row.add_theme_constant_override("separation", 8)
 	center_v.add_child(lg_info_row)
-	lg_info_row.add_child(ExtraLeaguesScript.make_league_logo(str(sel_lg_dict.get("id", "")), 30))
+	lg_info_row.add_child(ExtraLeaguesScript.make_league_logo(str(sel_lg_dict.get("id", "")), 42))
 	var lg_name_lbl := Label.new()
 	lg_name_lbl.text = "%s — %s (%d/%d)" % [str(sel_lg_dict.get("country", "")), str(sel_lg_dict.get("name", "")), posmod(cur_lg_idx, lg_count) + 1, lg_count]
 	UiTheme.style_heading(lg_name_lbl, 13, Color.WHITE)
@@ -472,7 +474,8 @@ func _build_team_showcase(is_home: bool, club: Dictionary, lg: Dictionary, accen
 
 	var crest_c := CenterContainer.new()
 	vb.add_child(crest_c)
-	crest_c.add_child(NTDataScript.get_flag_badge(club, 78) if str(club.get("id", "")).begins_with("NT_") else UiTheme.create_club_badge(club, 78))
+	var is_nt_show := str(club.get("id", "")).begins_with("NT_")
+	crest_c.add_child(NTDataScript.get_flag_badge(club, 108) if is_nt_show else UiTheme.create_club_badge(club, 98))
 
 	var nm := Label.new()
 	nm.text = str(club.get("name", "Club")).to_upper()
@@ -619,7 +622,9 @@ func _build_club_column(is_home: bool, lg: Dictionary, glow_col: Color) -> Contr
 		sh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		slot.add_child(sh)
 
-		var badge := NTDataScript.get_flag_badge(c, 42 if is_sel else 28) if str(c.get("id", "")).begins_with("NT_") else UiTheme.create_club_badge(c, 42 if is_sel else 28)
+		var is_nt_row := str(c.get("id", "")).begins_with("NT_")
+		var badge_sz := (58 if is_sel else 42) if is_nt_row else (54 if is_sel else 38)
+		var badge := NTDataScript.get_flag_badge(c, badge_sz) if is_nt_row else UiTheme.create_club_badge(c, badge_sz)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sh.add_child(badge)
 

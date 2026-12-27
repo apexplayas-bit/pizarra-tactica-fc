@@ -10,6 +10,8 @@ var _status := ""
 func _ready() -> void:
 	theme = UiTheme.theme_main
 	_rebuild_ui()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _rebuild_ui() -> void:
@@ -105,6 +107,34 @@ func _rebuild_ui() -> void:
 			_rebuild_ui()
 		)
 		tab_h.add_child(b)
+
+	# Daily Challenges progress strip
+	var d_claimed: Dictionary = st.get("daily_claimed", {})
+	var d_bar := PanelContainer.new()
+	d_bar.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.08, 0.14, 0.90), UiTheme.COL_GOLD.darkened(0.25), 10, 10, 6, 1))
+	vb.add_child(d_bar)
+	var d_row := HBoxContainer.new()
+	d_row.add_theme_constant_override("separation", 10)
+	d_bar.add_child(d_row)
+	var d_lbl := Label.new()
+	d_lbl.text = "🎯 RETOS:"
+	UiTheme.style_heading(d_lbl, 11, UiTheme.COL_GOLD)
+	d_row.add_child(d_lbl)
+	var d_specs := [
+		["d_win2", "2 Victorias", int(st.get("daily_wins", 0)), 2, 15],
+		["d_gol3", "3 Goles", int(st.get("daily_goals", 0)), 3, 15],
+		["d_cs1", "Valla Invicta", int(st.get("daily_cs", 0)), 1, 20],
+		["d_derby", "Clásico", int(st.get("daily_derby", 0)), 1, 25],
+	]
+	for ds in d_specs:
+		var done := bool(d_claimed.get(str(ds[0]), false))
+		var chip := Label.new()
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var cur_v := mini(int(ds[2]), int(ds[3]))
+		chip.text = ("%s ✓ (+%d)" % [str(ds[1]), int(ds[4])]) if done else ("%s %d/%d (+%d)" % [str(ds[1]), cur_v, int(ds[3]), int(ds[4])])
+		UiTheme.style_heading(chip, 10, UiTheme.COL_EMERALD if done else Color(0.84, 0.90, 0.96))
+		d_row.add_child(chip)
 
 	if not _status.is_empty():
 		var sl := Label.new()

@@ -21,6 +21,8 @@ func _ready() -> void:
 	_apply_menu_track(int(ShopDataScript.load_state().get("music_track", 0)))
 	_build_ui()
 	GameData.mark_ota_boot_success()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _apply_menu_track(track_idx: int) -> void:
@@ -122,6 +124,20 @@ func _build_ui() -> void:
 	_refresh_diff_pill()
 	UiTheme.style_heading(_diff_pill_lbl, 10, UiTheme.COL_ACCENT)
 	prof_v.add_child(_diff_pill_lbl)
+
+	var btn_coins := Button.new()
+	var _coins_v := int(ShopDataScript.load_state().get("coins", 0))
+	btn_coins.text = "🪙 %d" % _coins_v
+	btn_coins.custom_minimum_size = Vector2(88, 42)
+	btn_coins.focus_mode = Control.FOCUS_NONE
+	btn_coins.add_theme_stylebox_override("normal", UiTheme.make_panel_style(Color(0.16, 0.12, 0.03, 0.94), UiTheme.COL_GOLD, 10, 10, 4, 2))
+	btn_coins.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+	btn_coins.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		if ResourceLoader.exists("res://scenes/shop.tscn"):
+			get_tree().change_scene_to_file("res://scenes/shop.tscn")
+	)
+	top.add_child(btn_coins)
 
 	var btn_track := Button.new()
 	var _cur_tr := int(ShopDataScript.load_state().get("music_track", 0))

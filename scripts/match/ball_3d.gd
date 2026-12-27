@@ -8,6 +8,7 @@ const GRAVITY := 25.0
 
 var velocity: Vector3 = Vector3.ZERO
 var curve_spin: float = 0.0 # Lateral Magnus acceleration (rad/s feel)
+var topspin: float = 0.0 # Forward (+) or backspin (-) affecting turf bounce check/skid
 var owner_player: Footballer3D = null
 var last_touch_team: int = 0
 var last_touch_name: String = ""
@@ -176,6 +177,7 @@ func kick(impulse: Vector3, kicker: Footballer3D, lock_time := 0.22, is_shot := 
 	owner_player = null
 	velocity = impulse
 	curve_spin = spin
+	topspin = 1.6 if is_finesse else (0.9 if is_shot else (-0.85 if impulse.y >= 5.5 else 0.0))
 	last_kick_was_finesse = is_finesse
 	last_kick_was_lofted = (impulse.y >= 5.0)
 	last_kicker = kicker
@@ -188,10 +190,34 @@ func kick(impulse: Vector3, kicker: Footballer3D, lock_time := 0.22, is_shot := 
 		kicker.trigger_kick(is_shot)
 
 
+func absorb_touch(target_vel: Vector3, cushion := 0.48) -> void:
+	velocity = velocity.lerp(target_vel, clampf(cushion, 0.15, 0.90))
+	velocity.y = clampf(velocity.y * 0.28, -2.0, 2.2)
+	curve_spin *= 0.25
+	topspin *= 0.25
+
+
+func parry_toward(out_dir: Vector3, power: float, gk: Footballer3D = null) -> void:
+	owner_player = null
+	var d := Vector3(out_dir.x, 0.0, out_dir.z)
+	if d.length_squared() < 0.01:
+		d = Vector3(1.0, 0.0, 0.65)
+	d = d.normalized()
+	velocity = Vector3(d.x * power, clampf(power * 0.34, 2.8, 7.8), d.z * power)
+	curve_spin = 0.0
+	topspin = -0.6
+	pickup_lock_timer = 0.28
+	if gk != null:
+		last_touch_team = gk.team_id
+		last_touch_name = gk.player_name
+		last_kicker = gk
+
+
 func reset_to(pos: Vector3) -> void:
 	owner_player = null
 	velocity = Vector3.ZERO
 	curve_spin = 0.0
+	topspin = 0.0
 	last_kick_was_finesse = false
 	last_kick_was_lofted = false
 	last_kicker = null
@@ -211,13 +237,17 @@ func step_physics(delta: float, pitch_half_x: float, pitch_half_z: float, goal_h
 		if _trail_particles != null:
 			_trail_particles.emitting = false
 		var spd := Vector2(owner_player.velocity.x, owner_player.velocity.z).length()
-		_dribble_phase += delta * (6.0 + spd * 0.85)
-		var tap_offset := 0.78 + absf(sin(_dribble_phase)) * (0.28 if spd > 2.0 else 0.04)
-		var side_offset := sin(_dribble_phase * 0.5) * (0.14 if spd > 2.0 else 0.02)
+		_dribble_phase += delta * (6.0 + spd * 0.90)
+		# Realistic sprint touch: ball pushes further ahead while sprinting (duels feel real!)
+		var fatigue := clampf(1.0 - owner_player.stamina, 0.0, 0.65)
+		var tech := clampf(float(owner_player.ovr - 65) / 30.0, 0.0, 1.0)
+		var base_tap := 1.12 + fatigue * 0.28 - tech * 0.14 if owner_player.is_sprinting else 0.76
+		var tap_offset := base_tap + absf(sin(_dribble_phase)) * (0.32 if owner_player.is_sprinting else (0.20 if spd > 2.0 else 0.04))
+		var side_offset := sin(_dribble_phase * 0.5) * (0.16 if spd > 2.0 else 0.02)
 		var right_dir := Vector3(-owner_player.facing_dir.z, 0.0, owner_player.facing_dir.x)
 		var dribble_pos := owner_player.position + owner_player.facing_dir * tap_offset + right_dir * side_offset
 		dribble_pos.y = RADIUS
-		position = position.lerp(dribble_pos, minf(1.0, delta * 24.0))
+		position = position.lerp(dribble_pos, minf(1.0, delta * (18.0 if owner_player.is_sprinting else 24.0)))
 		velocity = owner_player.velocity
 		if spd > 0.2:
 			var axis := Vector3(velocity.z, 0.0, -velocity.x).normalized()
@@ -226,32 +256,42 @@ func step_physics(delta: float, pitch_half_x: float, pitch_half_z: float, goal_h
 		_update_shadow()
 		return ""
 
-	# Apply Magnus lateral curve force + subtle topspin dip for finesse shots & curved free kicks
+	# Enhanced Magnus lateral curve force + topspin dip for finesse shots & curved free kicks
 	if absf(curve_spin) > 0.05:
 		var horiz := Vector3(velocity.x, 0.0, velocity.z)
 		var hlen := horiz.length()
-		if hlen > 2.0:
+		if hlen > 1.8:
 			var perp := Vector3(-horiz.z / hlen, 0.0, horiz.x / hlen)
-			velocity += perp * curve_spin * delta
-			if last_kick_was_finesse and position.y > RADIUS + 0.6:
-				velocity.y -= 3.4 * delta
-		curve_spin *= pow(0.978, delta * 60.0)
+			velocity += perp * (curve_spin * 1.18) * delta
+			if last_kick_was_finesse and position.y > RADIUS + 0.5:
+				velocity.y -= 4.2 * delta
+		curve_spin *= pow(0.980, delta * 60.0)
 
 	# Free flight / rolling
 	velocity.y -= GRAVITY * delta
 	position += velocity * delta
 
-	# Ground bounce & rolling friction
+	# Surface-accurate ground bounce restitution & rolling friction (dry / wet rain / snow)
 	if position.y < RADIUS:
 		position.y = RADIUS
-		if absf(velocity.y) > 1.8:
-			velocity.y = -velocity.y * 0.54
+		var bounce_rest := 0.48 if is_wet_pitch else (0.38 if is_snow_pitch else 0.58)
+		if absf(velocity.y) > 1.6:
+			velocity.y = -velocity.y * bounce_rest
+			if absf(topspin) > 0.08:
+				var spin_mul := clampf(1.0 + topspin * 0.065, 0.84, 1.14)
+				velocity.x *= spin_mul
+				velocity.z *= spin_mul
+				topspin *= 0.45
+			if is_wet_pitch:
+				# Wet turf skids forward faster after bouncing
+				velocity.x *= 1.03
+				velocity.z *= 1.03
 		else:
 			velocity.y = 0.0
-		var drag := 0.978 if is_wet_pitch else (0.954 if is_snow_pitch else 0.964)
+		var drag := 0.982 if is_wet_pitch else (0.948 if is_snow_pitch else 0.964)
 		velocity.x *= pow(drag, delta * 60.0)
 		velocity.z *= pow(drag, delta * 60.0)
-		curve_spin *= pow(0.92, delta * 60.0)
+		curve_spin *= pow(0.91, delta * 60.0)
 	else:
 		# Air drag
 		velocity.x *= pow(0.994, delta * 60.0)
@@ -260,7 +300,7 @@ func step_physics(delta: float, pitch_half_x: float, pitch_half_z: float, goal_h
 	# Spin visual + shot trail visibility
 	var hspd := Vector2(velocity.x, velocity.z).length()
 	if _trail_particles != null:
-		_trail_particles.emitting = (hspd > 21.0 or (last_kick_was_finesse and hspd > 15.0))
+		_trail_particles.emitting = (hspd > 19.5 or (last_kick_was_finesse and hspd > 13.5))
 	if hspd > 0.15:
 		var rot_axis := Vector3(velocity.z, 0.0, -velocity.x).normalized()
 		if rot_axis.length_squared() > 0.01:
@@ -279,26 +319,26 @@ func step_physics(delta: float, pitch_half_x: float, pitch_half_z: float, goal_h
 	if absf(position.x) > pitch_half_x:
 		var in_mouth := absf(position.z) < (goal_half_z - RADIUS * 0.45) and position.y < (goal_height - RADIUS * 0.35)
 		if in_mouth:
-			if position.x > pitch_half_x + 0.35:
+			if position.x > pitch_half_x + 0.30:
 				return "goal_home" # Home scored into +X goal
-			elif position.x < -(pitch_half_x + 0.35):
+			elif position.x < -(pitch_half_x + 0.30):
 				return "goal_away" # Away scored into -X goal
 		else:
-			# Check side post or crossbar clang
+			# Check side post or crossbar clang with angle-accurate rebound
 			var hit_post := absf(absf(position.z) - goal_half_z) < 0.72 and position.y < goal_height + 0.42
 			var hit_bar := absf(position.z) <= goal_half_z + 0.35 and absf(position.y - goal_height) < 0.48
 			if hit_post or hit_bar:
 				AudioManager.play_sfx("post", 1.0, -2.5)
 				AudioManager.play_sfx("crowd_gasp", 1.0, -5.0)
 				position.x = signf(position.x) * (pitch_half_x - RADIUS)
-				velocity.x = -velocity.x * 0.60
+				velocity.x = -velocity.x * 0.62
 				if hit_bar:
-					velocity.y = absf(velocity.y) * 0.42 + 2.4
+					velocity.y = absf(velocity.y) * 0.46 + 2.6
 				else:
-					velocity.z += signf(position.z) * 3.5
+					velocity.z += signf(position.z) * 4.2
 				return "post_hit"
-			if set_pieces_enabled and absf(position.x) > pitch_half_x + 0.35:
-				# Corner vs Goal Kick
+			# Immediate guaranteed Corner Kick or Goal Kick (no invisible endline bounce wall!)
+			if set_pieces_enabled:
 				if position.x > 0.0:
 					return "corner_home" if last_touch_team == 1 else "goal_kick_away"
 				else:

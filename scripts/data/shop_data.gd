@@ -79,6 +79,71 @@ static func load_state() -> Dictionary:
 	return d
 
 
+static func get_equipped_ball_style() -> String:
+	var st := load_state()
+	var eq: Dictionary = st.get("equipped", {})
+	var bid := str(eq.get("balones", "ball_clasico"))
+	for item in CATALOG:
+		if str(item["id"]) == bid:
+			return str(item.get("val", "clasico"))
+	return "clasico"
+
+
+static func get_equipped_boot_color() -> Color:
+	var st := load_state()
+	var eq: Dictionary = st.get("equipped", {})
+	var bid := str(eq.get("botas", "boot_clasica"))
+	for item in CATALOG:
+		if str(item["id"]) == bid:
+			return Color(str(item.get("color", "#1f2937")))
+	return Color(0.12, 0.16, 0.22)
+
+
+static func get_equipped_stadium() -> String:
+	var st := load_state()
+	var eq: Dictionary = st.get("equipped", {})
+	var sid := str(eq.get("estadios", "stad_clasico"))
+	for item in CATALOG:
+		if str(item["id"]) == sid:
+			return str(item.get("val", "clasico"))
+	return "clasico"
+
+
+static func record_daily_progress(wins_add: int, goals_add: int, clean_sheet: bool, played_derby: bool) -> Array[String]:
+	var st := load_state()
+	var day_key := Time.get_date_string_from_system()
+	if str(st.get("daily_key", "")) != day_key:
+		st["daily_key"] = day_key
+		st["daily_wins"] = 0
+		st["daily_goals"] = 0
+		st["daily_cs"] = 0
+		st["daily_derby"] = 0
+		st["daily_claimed"] = {}
+	st["daily_wins"] = int(st.get("daily_wins", 0)) + wins_add
+	st["daily_goals"] = int(st.get("daily_goals", 0)) + goals_add
+	if clean_sheet:
+		st["daily_cs"] = int(st.get("daily_cs", 0)) + 1
+	if played_derby:
+		st["daily_derby"] = int(st.get("daily_derby", 0)) + 1
+	var claimed: Dictionary = st.get("daily_claimed", {})
+	var notices: Array[String] = []
+	var checks := [
+		["d_win2", int(st["daily_wins"]) >= 2, 15, "Reto: 2 victorias (+15 🪙)"],
+		["d_gol3", int(st["daily_goals"]) >= 3, 15, "Reto: 3 goles (+15 🪙)"],
+		["d_cs1", int(st["daily_cs"]) >= 1, 20, "Reto: Portería en cero (+20 🪙)"],
+		["d_derby", int(st["daily_derby"]) >= 1, 25, "Reto: Juega un Clásico (+25 🪙)"],
+	]
+	for ch in checks:
+		var cid := str(ch[0])
+		if bool(ch[1]) and not claimed.has(cid):
+			claimed[cid] = true
+			st["coins"] = int(st.get("coins", 0)) + int(ch[2])
+			notices.append(str(ch[3]))
+	st["daily_claimed"] = claimed
+	save_state(st)
+	return notices
+
+
 static func save_state(st: Dictionary) -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
