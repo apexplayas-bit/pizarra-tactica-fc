@@ -38,6 +38,7 @@ var _header_timer: float = 0.0
 var _skill_timer: float = 0.0
 var _dive_timer: float = 0.0
 var _dive_dir: float = 1.0
+var _dive_height_mode: int = 1 # 0 = low collapse, 1 = mid stretch, 2 = high top-corner parry
 var _run_phase: float = 0.0
 var _idle_phase: float = 0.0
 var _celeb_style: int = 0
@@ -1094,9 +1095,10 @@ func is_doing_skill() -> bool:
 	return _skill_timer > 0.0
 
 
-func trigger_dive(lateral_dir: float) -> void:
+func trigger_dive(lateral_dir: float, height_mode: int = 1) -> void:
 	_dive_dir = 1.0 if lateral_dir >= 0.0 else -1.0
-	_dive_timer = 0.72
+	_dive_height_mode = clampi(height_mode, 0, 2)
+	_dive_timer = 0.80
 
 
 func is_diving() -> bool:
@@ -1196,20 +1198,28 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		_body_pivot.position.y = 0.10 * sin((_skill_timer / 0.42) * PI)
 		return
 
-	# 4. Goalkeeper Lateral Dive Animation (clean full-body dive without shoulder twist)
+	# 4. Goalkeeper Lateral Dive Animation (low collapse / mid stretch / high top-corner parry)
 	if _dive_timer > 0.0:
 		_dive_timer = maxf(0.0, _dive_timer - delta)
-		var norm_t := 1.0 - (_dive_timer / 0.72)
-		var arc := sin(minf(1.0, norm_t * 1.25) * PI)
-		var roll := _dive_dir * 1.22 * sin(minf(1.0, norm_t * 1.35) * PI * 0.5)
+		var norm_t := 1.0 - (_dive_timer / 0.80)
+		var arc := sin(minf(1.0, norm_t * 1.22) * PI)
+		var target_roll := _dive_dir * (1.42 if _dive_height_mode == 0 else (1.36 if _dive_height_mode == 1 else 1.18))
+		var roll := target_roll * sin(minf(1.0, norm_t * 1.45) * PI * 0.5)
 		if norm_t > 0.72:
-			roll = lerpf(_dive_dir * 1.22, 0.0, (norm_t - 0.72) / 0.28)
+			roll = lerpf(target_roll, 0.0, (norm_t - 0.72) / 0.28)
+		var peak_y := 0.20 if _dive_height_mode == 0 else (0.62 if _dive_height_mode == 1 else 1.08)
+		var lateral_reach := _dive_dir * arc * (0.42 if _dive_height_mode == 0 else 0.65)
 		_set_clean_glb_pose("run", 0.16)
 		_body_pivot.rotation.z = roll
-		_body_pivot.rotation.x = 0.08
-		_body_pivot.position.y = 0.18 + arc * 0.46
+		_body_pivot.rotation.x = 0.10 if _dive_height_mode == 2 else 0.18
+		_body_pivot.position.y = (0.04 if _dive_height_mode == 0 else 0.16) + arc * peak_y
+		_body_pivot.position.x = lateral_reach
+		# Full-stretch goalkeeper arms toward the ball without shoulder twist distortion
+		_add_bone_rot(_b_l_arm, Vector3(-1.15 * arc, 0.0, -0.35 * arc))
+		_add_bone_rot(_b_r_arm, Vector3(-1.15 * arc, 0.0, 0.35 * arc))
 		return
 
+	_body_pivot.position.x = lerpf(_body_pivot.position.x, 0.0, minf(1.0, delta * 14.0))
 	_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
 
 	# 5. Slide / Lunge Tackle Animation (bounded anatomical leg reach)

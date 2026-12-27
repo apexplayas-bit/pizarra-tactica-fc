@@ -37,7 +37,8 @@ func apply_touch_prefs() -> void:
 
 func _on_resized() -> void:
 	var y_off := clampf(float(GameData.user_settings.get("touch_offset_y", 0.0)), 0.0, 60.0)
-	_rest_center = Vector2(size.x * 0.44, size.y * 0.56 - y_off * 0.4)
+	var x_off := clampf(float(GameData.user_settings.get("touch_margin_x", 0.0)), 0.0, 70.0)
+	_rest_center = Vector2(size.x * 0.44 + x_off * 0.55, size.y * 0.56 - y_off * 0.4)
 	if not _center_initialized or not is_active:
 		_base_center = _rest_center
 		_center_initialized = true

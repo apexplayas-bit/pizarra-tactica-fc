@@ -346,23 +346,46 @@ func _build_career_dashboard(parent: Control) -> void:
 
 func _build_tab_inicio(parent: Control) -> void:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 18)
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	h.add_theme_constant_override("separation", 16)
 	parent.add_child(h)
 
-	# Left: Next Match Card
+	var my_c := GameData.get_club(CareerManager.club_id)
+	var lg := GameData.get_league(CareerManager.league_id)
+	var lid_str := str(CareerManager.league_id)
+
+	# Compute current league rank & points safely
+	var rank_str := "—"
+	var pts_str := "0"
+	CareerManager.sort_standings()
+	var table: Array = CareerManager.standings
+	for i in range(table.size()):
+		if typeof(table[i]) == TYPE_DICTIONARY and str(table[i].get("club_id", "")) == CareerManager.club_id:
+			rank_str = "%dº" % (i + 1)
+			pts_str = str(int(table[i].get("pts", 0)))
+			break
+
+	# LEFT: Rich Matchday & Competition Card
+	var left_card := PanelContainer.new()
+	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_card.size_flags_stretch_ratio = 1.18
+	left_card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.095, 0.17, 0.96), UiTheme.COL_ACCENT, 14, 18, 16, 2, true))
+	h.add_child(left_card)
+
 	var left_v := VBoxContainer.new()
-	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	left_v.add_theme_constant_override("separation", 12)
-	h.add_child(left_v)
+	left_card.add_child(left_v)
 
 	var fx := CareerManager.get_next_fixture()
 	if not fx.is_empty():
-		var opp := GameData.get_club(str(fx["opponent_id"]))
-		var my_c := GameData.get_club(CareerManager.club_id)
+		var opp := GameData.get_club(str(fx.get("opponent_id", "")))
+		var comp_str := str(fx.get("comp", str(lg.get("name", "Liga"))))
+		var is_home := bool(fx.get("is_home", true))
+		var venue_name := str(my_c.get("stadium", "Estadio")) if is_home else str(opp.get("stadium", "Estadio"))
 
-		var comp_str := str(fx["comp"])
-		var lid_str := str(my_c.get("league_id", ""))
+		# Competition Header with Official Logo & Trophy
 		var comp_hdr := HBoxContainer.new()
 		comp_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
 		comp_hdr.add_theme_constant_override("separation", 10)
@@ -370,36 +393,74 @@ func _build_tab_inicio(parent: Control) -> void:
 
 		var logo_p := UiTheme.get_competition_logo_path(comp_str, lid_str)
 		if not logo_p.is_empty():
-			comp_hdr.add_child(UiTheme.create_comp_logo(logo_p, 40, true))
+			comp_hdr.add_child(UiTheme.create_comp_logo(logo_p, 44, true))
 
+		var comp_tv := VBoxContainer.new()
+		comp_tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		comp_hdr.add_child(comp_tv)
 		var clbl := Label.new()
-		clbl.text = "PRÓXIMO PARTIDO\n%s" % comp_str.to_upper()
+		clbl.text = "PRÓXIMO PARTIDO  •  JORNADA %d/%d" % [mini(CareerManager.matchday, CareerManager.total_matchdays), CareerManager.total_matchdays]
 		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.style_heading(clbl, 15, UiTheme.COL_GOLD)
-		comp_hdr.add_child(clbl)
+		UiTheme.style_heading(clbl, 12, UiTheme.COL_ACCENT)
+		comp_tv.add_child(clbl)
+		var cn_lbl := Label.new()
+		cn_lbl.text = comp_str.to_upper()
+		cn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(cn_lbl, 17, UiTheme.COL_GOLD)
+		comp_tv.add_child(cn_lbl)
 
 		var tr_p := UiTheme.get_trophy_path(comp_str, lid_str)
 		if not tr_p.is_empty():
-			comp_hdr.add_child(UiTheme.create_comp_logo(tr_p, 40, false))
+			comp_hdr.add_child(UiTheme.create_comp_logo(tr_p, 44, false))
 
+		# Matchup Row with Real Club Crests
 		var vs_row := HBoxContainer.new()
 		vs_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		vs_row.add_theme_constant_override("separation", 20)
+		vs_row.add_theme_constant_override("separation", 22)
 		left_v.add_child(vs_row)
 
-		vs_row.add_child(UiTheme.create_club_badge(my_c, 82))
+		var h_box := VBoxContainer.new()
+		h_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		h_box.add_child(UiTheme.create_club_badge(my_c, 84))
+		var h_nm := Label.new()
+		h_nm.text = str(my_c.get("name", "Local"))
+		h_nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(h_nm, 15, Color.WHITE)
+		h_box.add_child(h_nm)
+		vs_row.add_child(h_box)
+
+		var mid_vs := VBoxContainer.new()
+		mid_vs.alignment = BoxContainer.ALIGNMENT_CENTER
 		var vs_t := Label.new()
-		vs_t.text = "%s\nvs\n%s" % [str(my_c["name"]), str(opp["name"])]
+		vs_t.text = "VS"
 		vs_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.style_heading(vs_t, 18, Color.WHITE)
-		vs_row.add_child(vs_t)
-		vs_row.add_child(UiTheme.create_club_badge(opp, 82))
+		UiTheme.style_heading(vs_t, 24, UiTheme.COL_GOLD)
+		mid_vs.add_child(vs_t)
+		var ha_lbl := Label.new()
+		ha_lbl.text = "LOCAL" if is_home else "VISITANTE"
+		ha_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ha_lbl.add_theme_font_size_override("font_size", 11)
+		ha_lbl.add_theme_color_override("font_color", UiTheme.COL_ACCENT if is_home else UiTheme.COL_INFO)
+		mid_vs.add_child(ha_lbl)
+		vs_row.add_child(mid_vs)
+
+		var a_box := VBoxContainer.new()
+		a_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		a_box.add_child(UiTheme.create_club_badge(opp, 84))
+		var a_nm := Label.new()
+		a_nm.text = str(opp.get("name", "Rival"))
+		a_nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(a_nm, 15, Color.WHITE)
+		a_box.add_child(a_nm)
+		vs_row.add_child(a_box)
 
 		var meta := Label.new()
-		meta.text = "Rival OVR: %d  •  Clima: %s  •  Formación: %s" % [
-			int(opp["ovr"]), str(fx["weather"]).capitalize(), CareerManager.formation
+		meta.text = "🏟 %s   •   Rival OVR %d   •   Clima: %s   •   %s" % [
+			venue_name, int(opp.get("ovr", 75)), str(fx.get("weather", "soleado")).capitalize(), CareerManager.formation
 		]
 		meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		meta.add_theme_font_size_override("font_size", 12)
 		meta.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
 		left_v.add_child(meta)
 
@@ -409,20 +470,20 @@ func _build_tab_inicio(parent: Control) -> void:
 		left_v.add_child(act_row)
 
 		var b_play := Button.new()
-		b_play.text = "¡JUGAR EN 3D!"
-		b_play.custom_minimum_size = Vector2(185, 48)
+		b_play.text = "▶ ¡JUGAR EN 3D!"
+		b_play.custom_minimum_size = Vector2(195, 48)
 		UiTheme.style_primary_button(b_play, UiTheme.COL_ACCENT)
 		b_play.pressed.connect(func() -> void:
 			AudioManager.play_sfx("confirm")
 			GameData.match_config = {
 				"mode": "career",
 				"home_id": CareerManager.club_id,
-				"away_id": str(fx["opponent_id"]),
-				"weather": str(fx["weather"]),
+				"away_id": str(fx.get("opponent_id", "")),
+				"weather": str(fx.get("weather", "soleado")),
 				"duration_sec": float(GameData.user_settings.get("duration_sec", 120.0)),
 				"difficulty": str(GameData.user_settings.get("difficulty", "aficionado")),
 				"control_mode": "jugador",
-				"competition": str(fx["comp"]),
+				"competition": comp_str,
 				"drill_type": "target_shot",
 				"start_home_score": 0,
 				"start_away_score": 0,
@@ -434,8 +495,8 @@ func _build_tab_inicio(parent: Control) -> void:
 		act_row.add_child(b_play)
 
 		var b_sim := Button.new()
-		b_sim.text = "Simular Partido"
-		b_sim.custom_minimum_size = Vector2(170, 48)
+		b_sim.text = "⚡ Simular Partido"
+		b_sim.custom_minimum_size = Vector2(175, 48)
 		UiTheme.style_primary_button(b_sim, UiTheme.COL_GOLD)
 		b_sim.pressed.connect(func() -> void:
 			AudioManager.play_sfx("confirm")
@@ -445,29 +506,65 @@ func _build_tab_inicio(parent: Control) -> void:
 			_rebuild_screen()
 		)
 		act_row.add_child(b_sim)
+	else:
+		var empty_l := Label.new()
+		empty_l.text = "No hay más partidos pendientes en esta temporada.\nRevisa la pestaña Competiciones."
+		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(empty_l, 16, UiTheme.COL_GOLD)
+		left_v.add_child(empty_l)
 
-	# Right: Board Objectives + Club News
+	# RIGHT: Competition Status Snapshot + Board Objectives + News
+	var right_card := PanelContainer.new()
+	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card.size_flags_stretch_ratio = 0.86
+	right_card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.085, 0.15, 0.94), UiTheme.COL_BORDER, 14, 16, 14, 1))
+	h.add_child(right_card)
+
 	var right_v := VBoxContainer.new()
-	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_v.add_theme_constant_override("separation", 8)
-	h.add_child(right_v)
+	right_v.add_theme_constant_override("separation", 9)
+	right_card.add_child(right_v)
+
+	# Quick Competition Stat Pills
+	var stat_row := HBoxContainer.new()
+	stat_row.add_theme_constant_override("separation", 8)
+	right_v.add_child(stat_row)
+	for st in [["POSICIÓN", rank_str, UiTheme.COL_GOLD], ["PUNTOS", pts_str, UiTheme.COL_ACCENT], ["TEMP.", "T%d" % CareerManager.season, UiTheme.COL_INFO]]:
+		var sp := PanelContainer.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.08, 0.13, 0.22, 0.9), st[2], 8, 8, 6, 1))
+		stat_row.add_child(sp)
+		var sv := VBoxContainer.new()
+		sv.alignment = BoxContainer.ALIGNMENT_CENTER
+		sp.add_child(sv)
+		var k := Label.new()
+		k.text = str(st[0])
+		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		k.add_theme_font_size_override("font_size", 10)
+		k.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+		sv.add_child(k)
+		var v := Label.new()
+		v.text = str(st[1])
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_mono(v, 18, st[2])
+		sv.add_child(v)
 
 	var oh := Label.new()
 	oh.text = "OBJETIVOS DE LA DIRECTIVA"
-	UiTheme.style_heading(oh, 15, UiTheme.COL_GOLD)
+	UiTheme.style_heading(oh, 14, UiTheme.COL_GOLD)
 	right_v.add_child(oh)
 
 	for bo in CareerManager.board_objectives:
 		var done := bool(bo.get("done", false))
 		var ol := Label.new()
-		ol.text = "%s %s (+$%.1fM)" % ["✅" if done else "○", str(bo["label"]), float(bo["reward"])]
-		ol.add_theme_font_size_override("font_size", 13)
+		ol.text = "%s %s (+$%.1fM)" % ["✅" if done else "○", str(bo.get("label", "Objetivo")), float(bo.get("reward", 0.0))]
+		ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ol.add_theme_font_size_override("font_size", 12)
 		ol.add_theme_color_override("font_color", UiTheme.COL_ACCENT if done else UiTheme.COL_TEXT)
 		right_v.add_child(ol)
 
 	var nh := Label.new()
 	nh.text = "NOTICIAS DEL VESTUARIO"
-	UiTheme.style_heading(nh, 15, UiTheme.COL_INFO)
+	UiTheme.style_heading(nh, 14, UiTheme.COL_INFO)
 	right_v.add_child(nh)
 
 	var sc := ScrollContainer.new()

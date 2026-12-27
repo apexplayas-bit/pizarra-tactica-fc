@@ -1785,10 +1785,13 @@ func _step_full_match(delta: float) -> void:
 	var home_press := _get_top_two_nearest(home_players, ball.position)
 	var away_press := _get_top_two_nearest(away_players, ball.position)
 
+	var spd_scale := clampf(float(GameData.user_settings.get("match_speed", 0.82)), 0.65, 1.15)
+	var play_dt := delta * spd_scale
+
 	if control_mode != "espectador":
 		_step_charge_bar(delta)
 		_update_second_presser()
-		_handle_player_movement(delta)
+		_handle_player_movement(play_dt)
 
 	for p in players:
 		if p.is_sent_off:
@@ -1797,11 +1800,11 @@ func _step_full_match(delta: float) -> void:
 		if p == controlled_player and control_mode != "espectador":
 			continue
 		var press_pair := home_press if p.team_id == 0 else away_press
-		_step_ai_player(p, delta, press_pair)
+		_step_ai_player(p, play_dt, press_pair)
 
 	_check_ball_pickup()
 
-	var evt := ball.step_physics(delta, PITCH_HALF_X, PITCH_HALF_Z, GOAL_HALF_Z, GOAL_HEIGHT)
+	var evt := ball.step_physics(play_dt, PITCH_HALF_X, PITCH_HALF_Z, GOAL_HALF_Z, GOAL_HEIGHT)
 	match evt:
 		"goal_home":
 			home_score += 1
@@ -1931,7 +1934,12 @@ func _step_set_piece(delta: float) -> void:
 	if sp_team == 0 and control_mode != "espectador":
 		var kb := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		var joy := joystick.output_vector if joystick != null else Vector2.ZERO
-		var mv := joy if joy.length() > 0.1 else kb
+		var pad := Vector2.ZERO
+		if not Input.get_connected_joypads().is_empty():
+			pad = Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+			if pad.length() < 0.18:
+				pad = Vector2.ZERO
+		var mv := joy if joy.length() > 0.1 else (pad if pad.length() > 0.1 else kb)
 		sp_aim = clampf(sp_aim + mv.x * delta * 1.4, -1.0, 1.0)
 		sp_power += sp_power_dir * delta * 0.95
 		if sp_power >= 1.0:
@@ -2374,7 +2382,14 @@ func _handle_player_movement(delta: float) -> void:
 		return
 	var kb := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var joy := joystick.output_vector if joystick != null else Vector2.ZERO
-	var move_2d := joy if joy.length() > 0.08 else kb
+	var pad := Vector2.ZERO
+	var pad_sprint := false
+	if not Input.get_connected_joypads().is_empty():
+		var raw_pad := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+		if raw_pad.length() >= 0.18:
+			pad = raw_pad.normalized() * clampf((raw_pad.length() - 0.18) / 0.82, 0.0, 1.0)
+		pad_sprint = Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.35
+	var move_2d := joy if joy.length() > 0.08 else (pad if pad.length() > 0.08 else kb)
 
 	# Active defensive contain/press when holding PRESIÓN without possession
 	var active_press := _press_held and ball.owner_player != controlled_player and (ball.owner_player == null or ball.owner_player.team_id != 0)
@@ -2388,7 +2403,7 @@ func _handle_player_movement(delta: float) -> void:
 			# Blend slightly with manual stick so player can still shade left/right
 			if move_2d.length() > 0.15:
 				auto_dir = (auto_dir * 0.72 + Vector3(move_2d.x, 0.0, move_2d.y).normalized() * 0.28).normalized()
-			var can_sprint := controlled_player.stamina > 0.14 and (dist_b > 3.2 or _sprint_held)
+			var can_sprint := controlled_player.stamina > 0.14 and (dist_b > 3.2 or _sprint_held or pad_sprint)
 			controlled_player.is_sprinting = can_sprint
 			var p_spd := controlled_player.get_effective_sprint_speed() if can_sprint else controlled_player.get_effective_move_speed()
 			controlled_player.velocity = auto_dir * p_spd
@@ -2399,7 +2414,7 @@ func _handle_player_movement(delta: float) -> void:
 			_attempt_tackle(controlled_player, false)
 		return
 
-	var sprinting := (_sprint_held or Input.is_action_pressed("action_sprint")) and controlled_player.stamina > 0.12
+	var sprinting := (_sprint_held or pad_sprint or Input.is_action_pressed("action_sprint")) and controlled_player.stamina > 0.12
 	controlled_player.is_sprinting = sprinting and move_2d.length() > 0.25
 	var spd := controlled_player.get_effective_sprint_speed() if sprinting else controlled_player.get_effective_move_speed()
 	if controlled_player.is_doing_skill():
@@ -2414,6 +2429,46 @@ func _handle_player_movement(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		if jb.pressed and jb.button_index == JOY_BUTTON_START:
+			_toggle_pause()
+			return
+		if state == "pre_match" and jb.pressed and (jb.button_index == JOY_BUTTON_A or jb.button_index == JOY_BUTTON_START):
+			_dismiss_pre_match()
+			return
+		if state == "goal_replay" and jb.pressed and (jb.button_index == JOY_BUTTON_A or jb.button_index == JOY_BUTTON_B):
+			_finish_goal_replay()
+			return
+		if state == "set_piece" and sp_team == 0 and control_mode != "espectador" and jb.pressed:
+			if jb.button_index == JOY_BUTTON_A or jb.button_index == JOY_BUTTON_B or jb.button_index == JOY_BUTTON_X:
+				_execute_set_piece()
+				return
+		if state == "penalty_shootout" and pen_phase == "aim" and jb.pressed:
+			if jb.button_index == JOY_BUTTON_A or jb.button_index == JOY_BUTTON_B:
+				_execute_penalty_kick()
+				return
+		if state == "playing":
+			match jb.button_index:
+				JOY_BUTTON_A:
+					if jb.pressed: _on_pass_down()
+					else: _on_pass_up()
+				JOY_BUTTON_B:
+					if jb.pressed: _on_shoot_down()
+					else: _on_shoot_up()
+				JOY_BUTTON_X:
+					if jb.pressed: _execute_cross()
+				JOY_BUTTON_Y:
+					if jb.pressed: _on_through_down()
+					else: _on_through_up()
+				JOY_BUTTON_LEFT_SHOULDER:
+					if jb.pressed:
+						if ball.owner_player != null and ball.owner_player.team_id == 0:
+							_on_skill_move_pressed()
+						else:
+							_on_switch_pressed()
+			return
+
 	if event.is_action_pressed("action_pause"):
 		_toggle_pause()
 		return
@@ -2974,12 +3029,12 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 			AudioManager.play_sfx("kick_shot", 1.05, -4.0)
 			return
 
-		var approaching := (ball.owner_player == null) and ((p.team_id == 0 and ball.velocity.x < -10.5) or (p.team_id == 1 and ball.velocity.x > 10.5))
+		var approaching := (ball.owner_player == null) and ((p.team_id == 0 and ball.velocity.x < -7.2) or (p.team_id == 1 and ball.velocity.x > 7.2))
 		if approaching:
 			var dist_x := absf(goal_x - ball.position.x)
-			if dist_x < 24.0 and absf(ball.velocity.x) > 1.0:
+			if dist_x < 28.0 and absf(ball.velocity.x) > 1.0:
 				var t_hit := dist_x / absf(ball.velocity.x)
-				if t_hit > 0.04 and t_hit < 0.85:
+				if t_hit > 0.03 and t_hit < 1.15:
 					# Account partially for Magnus lateral curve (scaled by gk_reflex)
 					var horiz := Vector2(ball.velocity.x, ball.velocity.z)
 					var curve_z := 0.0
@@ -2987,11 +3042,13 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 						var perp_z := horiz.x / horiz.length()
 						curve_z = 0.5 * (perp_z * ball.curve_spin) * t_hit * t_hit * clampf(gk_ref * 0.58, 0.25, 0.82)
 					var pred_z := ball.position.z + ball.velocity.z * t_hit + curve_z
-					if absf(pred_z) < GOAL_HALF_Z + 1.3 and absf(pred_z - p.position.z) > 1.05:
+					var pred_y := maxf(0.2, ball.position.y + ball.velocity.y * t_hit - 0.5 * 19.6 * t_hit * t_hit)
+					if absf(pred_z) < GOAL_HALF_Z + 1.5 and absf(pred_z - p.position.z) > 0.55:
 						var dz := pred_z - p.position.z
 						var local_dive := signf(dz) * (1.0 if p.team_id == 0 else -1.0)
-						p.trigger_dive(local_dive)
-						p.velocity = Vector3(0.0, 0.0, signf(dz) * clampf(absf(dz) * 2.65 * gk_ref, 5.6, 12.6))
+						var h_mode := 0 if pred_y < 0.85 else (1 if pred_y < 1.85 else 2)
+						p.trigger_dive(local_dive, h_mode)
+						p.velocity = Vector3(0.0, 0.0, signf(dz) * clampf(absf(dz) * 2.85 * gk_ref, 6.2, 13.8))
 						return
 
 		# 1v1 rush-out when an opponent breaks alone into the box
@@ -3455,6 +3512,21 @@ func _reset_kickoff() -> void:
 
 
 func _update_camera(delta: float, zooming: bool) -> void:
+	if state == "set_piece" and (sp_type == "free_kick" or sp_type == "penalty" or sp_type == "corner"):
+		var attack_dir := 1.0 if sp_team == 0 else -1.0
+		var goal_center := Vector3(attack_dir * PITCH_HALF_X, 1.4, sp_aim * (GOAL_HALF_Z * 0.55))
+		var to_goal := (goal_center - ball.position)
+		to_goal.y = 0.0
+		var dir_norm := to_goal.normalized() if to_goal.length_squared() > 0.1 else Vector3(attack_dir, 0.0, 0.0)
+		var back_dist := 9.2 if sp_type == "penalty" else (11.5 if sp_type == "free_kick" else 13.0)
+		var cam_h := 3.6 if sp_type == "penalty" else (4.4 if sp_type == "free_kick" else 6.8)
+		var desired_sp := ball.position - dir_norm * back_dist + Vector3(0.0, cam_h, 0.0)
+		camera.fov = lerpf(camera.fov, 48.0, minf(1.0, delta * 5.0))
+		camera.position = camera.position.lerp(desired_sp, minf(1.0, delta * 5.5))
+		var look_sp := ball.position + dir_norm * 14.0 + Vector3(0.0, 1.2, 0.0)
+		camera.look_at(look_sp, Vector3.UP)
+		return
+
 	var focus := ball.position
 	if control_mode == "leyenda" and legend_player != null and not zooming:
 		focus = legend_player.position.lerp(ball.position, 0.35)

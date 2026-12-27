@@ -348,6 +348,128 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 		)
 	refresh_dur.call()
 
+	# Match Speed (Tempo) selector
+	var spd_lbl := Label.new()
+	spd_lbl.text = "Velocidad del Partido (Ritmo)"
+	style_heading(spd_lbl, 15, COL_TEXT_MUTED)
+	vb.add_child(spd_lbl)
+
+	var spd_opts := [
+		{"label": "Lenta (Táctica)", "val": 0.72},
+		{"label": "Realista", "val": 0.82},
+		{"label": "Rápida (Arcade)", "val": 1.00},
+	]
+	var spd_row := HBoxContainer.new()
+	spd_row.add_theme_constant_override("separation", 8)
+	vb.add_child(spd_row)
+	var spd_btns: Array[Button] = []
+	for s_opt in spd_opts:
+		var b := Button.new()
+		b.text = str(s_opt["label"])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 38)
+		spd_row.add_child(b)
+		spd_btns.append(b)
+
+	var refresh_spd := func() -> void:
+		var cur_spd := float(GameData.user_settings.get("match_speed", 0.82))
+		for i in range(spd_opts.size()):
+			var b := spd_btns[i]
+			if absf(float(spd_opts[i]["val"]) - cur_spd) < 0.04:
+				style_primary_button(b, COL_ACCENT)
+			else:
+				b.remove_theme_stylebox_override("normal")
+				b.remove_theme_color_override("font_color")
+
+	for i in range(spd_opts.size()):
+		var v_copy := float(spd_opts[i]["val"])
+		spd_btns[i].pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			GameData.user_settings["match_speed"] = v_copy
+			GameData.save_settings()
+			refresh_spd.call()
+		)
+	refresh_spd.call()
+
+	# Touch Controls & External Gamepad Customization Card (high up so always visible!)
+	var tc_card := PanelContainer.new()
+	tc_card.add_theme_stylebox_override("panel", make_panel_style(Color(0.05, 0.10, 0.15, 0.94), COL_ACCENT, 10, 14, 12, 1, false))
+	vb.add_child(tc_card)
+
+	var tc_vb := VBoxContainer.new()
+	tc_vb.add_theme_constant_override("separation", 8)
+	tc_card.add_child(tc_vb)
+
+	var tc_head := HBoxContainer.new()
+	tc_vb.add_child(tc_head)
+	var tc_title := Label.new()
+	tc_title.text = "🎮 CONTROLES TÁCTILES Y MANDO"
+	tc_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	style_heading(tc_title, 15, COL_ACCENT)
+	tc_head.add_child(tc_title)
+
+	var btn_tc_reset := Button.new()
+	btn_tc_reset.text = "Restablecer"
+	btn_tc_reset.custom_minimum_size = Vector2(105, 30)
+	tc_head.add_child(btn_tc_reset)
+
+	var tc_specs := [
+		["Tamaño de Botones", "touch_scale", 0.72, 1.32, 0.04, func(v: float) -> String: return "%d%%" % int(round(v * 100.0))],
+		["Opacidad", "touch_opacity", 0.35, 1.0, 0.05, func(v: float) -> String: return "%d%%" % int(round(v * 100.0))],
+		["Altura Vertical", "touch_offset_y", 0.0, 60.0, 2.0, func(v: float) -> String: return "+%dpx" % int(round(v))],
+		["Margen Horizontal", "touch_margin_x", 0.0, 70.0, 2.0, func(v: float) -> String: return "+%dpx" % int(round(v))],
+	]
+	var tc_sliders: Array[HSlider] = []
+	for sp in tc_specs:
+		var th := HBoxContainer.new()
+		th.add_theme_constant_override("separation", 10)
+		tc_vb.add_child(th)
+		var tl := Label.new()
+		tl.text = str(sp[0])
+		tl.custom_minimum_size = Vector2(180, 0)
+		th.add_child(tl)
+		var sl := HSlider.new()
+		sl.min_value = float(sp[2])
+		sl.max_value = float(sp[3])
+		sl.step = float(sp[4])
+		var def_v := 1.0 if sp[1] == "touch_scale" else (0.85 if sp[1] == "touch_opacity" else 0.0)
+		sl.value = float(GameData.user_settings.get(str(sp[1]), def_v))
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		th.add_child(sl)
+		tc_sliders.append(sl)
+		var fmt: Callable = sp[5]
+		var vl := Label.new()
+		vl.text = str(fmt.call(sl.value))
+		vl.custom_minimum_size = Vector2(56, 0)
+		style_mono(vl, 13, COL_GOLD)
+		th.add_child(vl)
+		var k_tc := str(sp[1])
+		sl.value_changed.connect(func(val: float) -> void:
+			vl.text = str(fmt.call(val))
+			GameData.user_settings[k_tc] = val
+			GameData.save_settings()
+		)
+
+	var gp_hint := Label.new()
+	gp_hint.text = "🕹 Mando Bluetooth/USB: Stick Izq. mover | A Pase | B Tiro | X Centro | Y Filtrado | RB Sprint | LB Cambiar"
+	gp_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gp_hint.add_theme_font_size_override("font_size", 11)
+	gp_hint.add_theme_color_override("font_color", COL_TEXT_MUTED)
+	tc_vb.add_child(gp_hint)
+
+	btn_tc_reset.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		GameData.user_settings["touch_scale"] = 1.0
+		GameData.user_settings["touch_opacity"] = 0.85
+		GameData.user_settings["touch_offset_y"] = 0.0
+		GameData.user_settings["touch_margin_x"] = 0.0
+		GameData.save_settings()
+		tc_sliders[0].value = 1.0
+		tc_sliders[1].value = 0.85
+		tc_sliders[2].value = 0.0
+		tc_sliders[3].value = 0.0
+	)
+
 	# Independent Volume Sliders
 	var vol_specs := [
 		["Volumen de Música", "music_vol", func(v: float) -> void: AudioManager.set_music_volume(v)],
@@ -412,74 +534,6 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 	)
 	update_rad.call()
 	rad_row.add_child(btn_rad)
-
-	# Touch Controls Customization Card (size, opacity, vertical offset)
-	var tc_card := PanelContainer.new()
-	tc_card.add_theme_stylebox_override("panel", make_panel_style(Color(0.05, 0.10, 0.15, 0.94), COL_ACCENT, 10, 14, 12, 1, false))
-	vb.add_child(tc_card)
-
-	var tc_vb := VBoxContainer.new()
-	tc_vb.add_theme_constant_override("separation", 8)
-	tc_card.add_child(tc_vb)
-
-	var tc_head := HBoxContainer.new()
-	tc_vb.add_child(tc_head)
-	var tc_title := Label.new()
-	tc_title.text = "🎮 CONTROLES TÁCTILES (PERSONALIZAR)"
-	tc_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	style_heading(tc_title, 15, COL_ACCENT)
-	tc_head.add_child(tc_title)
-
-	var btn_tc_reset := Button.new()
-	btn_tc_reset.text = "Restablecer"
-	btn_tc_reset.custom_minimum_size = Vector2(105, 30)
-	tc_head.add_child(btn_tc_reset)
-
-	var tc_specs := [
-		["Tamaño de Botones", "touch_scale", 0.72, 1.32, 0.04, func(v: float) -> String: return "%d%%" % int(round(v * 100.0))],
-		["Opacidad", "touch_opacity", 0.35, 1.0, 0.05, func(v: float) -> String: return "%d%%" % int(round(v * 100.0))],
-		["Altura Vertical", "touch_offset_y", 0.0, 60.0, 2.0, func(v: float) -> String: return "+%dpx" % int(round(v))],
-	]
-	var tc_sliders: Array[HSlider] = []
-	for sp in tc_specs:
-		var th := HBoxContainer.new()
-		th.add_theme_constant_override("separation", 10)
-		tc_vb.add_child(th)
-		var tl := Label.new()
-		tl.text = str(sp[0])
-		tl.custom_minimum_size = Vector2(180, 0)
-		th.add_child(tl)
-		var sl := HSlider.new()
-		sl.min_value = float(sp[2])
-		sl.max_value = float(sp[3])
-		sl.step = float(sp[4])
-		sl.value = float(GameData.user_settings.get(str(sp[1]), 1.0 if sp[1] == "touch_scale" else (0.85 if sp[1] == "touch_opacity" else 0.0)))
-		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		th.add_child(sl)
-		tc_sliders.append(sl)
-		var fmt: Callable = sp[5]
-		var vl := Label.new()
-		vl.text = str(fmt.call(sl.value))
-		vl.custom_minimum_size = Vector2(56, 0)
-		style_mono(vl, 13, COL_GOLD)
-		th.add_child(vl)
-		var k_tc := str(sp[1])
-		sl.value_changed.connect(func(val: float) -> void:
-			vl.text = str(fmt.call(val))
-			GameData.user_settings[k_tc] = val
-			GameData.save_settings()
-		)
-
-	btn_tc_reset.pressed.connect(func() -> void:
-		AudioManager.play_sfx("click")
-		GameData.user_settings["touch_scale"] = 1.0
-		GameData.user_settings["touch_opacity"] = 0.85
-		GameData.user_settings["touch_offset_y"] = 0.0
-		GameData.save_settings()
-		tc_sliders[0].value = 1.0
-		tc_sliders[1].value = 0.85
-		tc_sliders[2].value = 0.0
-	)
 
 	# GitHub Releases Hybrid OTA Update Section (.pck live in-app + .apk fallback)
 	var upd_card := PanelContainer.new()

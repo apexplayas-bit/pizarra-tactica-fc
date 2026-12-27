@@ -118,7 +118,8 @@ func _notification(what: int) -> void:
 func _btn_center(b: Dictionary) -> Vector2:
 	var rel: Vector2 = b["rel"]
 	var y_off := clampf(float(GameData.user_settings.get("touch_offset_y", 0.0)), 0.0, 60.0)
-	return Vector2(size.x * rel.x, size.y * rel.y - y_off * 0.4)
+	var x_off := clampf(float(GameData.user_settings.get("touch_margin_x", 0.0)), 0.0, 70.0)
+	return Vector2(size.x * rel.x - x_off * 0.55, size.y * rel.y - y_off * 0.4)
 
 
 func _btn_radius(b: Dictionary) -> float:

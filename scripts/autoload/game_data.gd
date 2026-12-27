@@ -129,7 +129,7 @@ const TACTICS := {
 	"presion": {"label": "Presión Alta", "atk": 2, "def": 1},
 }
 
-const APP_VERSION := "1.0.3"
+const APP_VERSION := "1.0.4"
 const DEFAULT_UPDATE_REPO := "apexplayas-bit/pizarra-tactica-fc"
 const OTA_DIR := "user://ota"
 const OTA_PCK_PATH := "user://ota/patch.pck"
@@ -144,6 +144,7 @@ var clubs_by_league: Dictionary = {} # league_id -> Array[Dictionary]
 var user_settings: Dictionary = {
 	"difficulty": "aficionado",
 	"duration_sec": 120.0,
+	"match_speed": 0.82,
 	"music_vol": 0.75,
 	"sfx_vol": 0.85,
 	"crowd_vol": 0.75,
@@ -153,6 +154,7 @@ var user_settings: Dictionary = {
 	"touch_scale": 1.0,
 	"touch_opacity": 0.85,
 	"touch_offset_y": 0.0,
+	"touch_margin_x": 0.0,
 	"custom_club": {
 		"name": "Atlético Pizarra FC",
 		"short": "APZ",
