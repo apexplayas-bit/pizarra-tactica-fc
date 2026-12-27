@@ -3381,7 +3381,15 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 	var move_vec := Vector3.ZERO
 	if dist_to_target > 0.65:
 		move_vec = desired_dir.normalized() * speed
-	move_vec += sep
+	if ball.owner_player == p:
+		# Never let separation push an attacking ball carrier backwards away from the opponent goal!
+		if sep.x * attack_dir < 0.0:
+			sep.x *= 0.12
+		move_vec += sep * 0.45
+		if move_vec.x * attack_dir < speed * 0.28 and absf(p.position.x - attack_dir * PITCH_HALF_X) > 7.5:
+			move_vec.x = attack_dir * speed * 0.45
+	else:
+		move_vec += sep
 
 	if move_vec.length() > 0.45:
 		var max_s := p.get_effective_sprint_speed() * ai_spd_mult

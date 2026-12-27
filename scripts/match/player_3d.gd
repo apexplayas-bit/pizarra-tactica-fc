@@ -406,7 +406,7 @@ func _build_glb_character(
 			mat_jersey.rim_enabled = false
 			mat_jersey.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_jersey.vertex_color_use_as_albedo = false
-			mat_jersey.cull_mode = BaseMaterial3D.CULL_BACK
+			mat_jersey.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat_jersey.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(1, mat_jersey)
 		# Surface 2: Shorts (authentic club shorts color, smooth matte)
@@ -425,7 +425,7 @@ func _build_glb_character(
 			mat_shorts.rim_enabled = false
 			mat_shorts.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_shorts.vertex_color_use_as_albedo = false
-			mat_shorts.cull_mode = BaseMaterial3D.CULL_BACK
+			mat_shorts.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat_shorts.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(2, mat_shorts)
 		# Surface 3: High socks (smooth matte)
@@ -438,7 +438,7 @@ func _build_glb_character(
 			mat_socks.rim_enabled = false
 			mat_socks.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_socks.vertex_color_use_as_albedo = false
-			mat_socks.cull_mode = BaseMaterial3D.CULL_BACK
+			mat_socks.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat_socks.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(3, mat_socks)
 		# Surface 4: Modern cleats (equipped Shop boots on user's home team!)

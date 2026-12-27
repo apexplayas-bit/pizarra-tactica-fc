@@ -12,6 +12,12 @@ var fichajes_subtab := "mercado" # mercado, rumores
 var status_toast := ""
 var neg_player_id := ""
 var neg_offer_val := 0.0
+var fichajes_pos_filter := "TODOS"
+var fichajes_search := ""
+var fichajes_sort := "ovr" # ovr, price
+var _active_scroll_sc: ScrollContainer = null
+var _scroll_dragging := false
+var _scroll_last_y := 0.0
 
 
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
@@ -35,6 +41,45 @@ func _ready() -> void:
 	_rebuild_screen()
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _register_touch_scroll(sc: ScrollContainer) -> void:
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.mouse_filter = Control.MOUSE_FILTER_PASS
+	_active_scroll_sc = sc
+
+
+func _input(event: InputEvent) -> void:
+	if _active_scroll_sc == null or not is_instance_valid(_active_scroll_sc) or not _active_scroll_sc.is_visible_in_tree():
+		_scroll_dragging = false
+		return
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed and _active_scroll_sc.get_global_rect().has_point(st.position):
+			_scroll_dragging = true
+			_scroll_last_y = st.position.y
+		elif not st.pressed:
+			_scroll_dragging = false
+	elif event is InputEventScreenDrag and _scroll_dragging:
+		var sd := event as InputEventScreenDrag
+		var dy: float = sd.position.y - _scroll_last_y
+		_scroll_last_y = sd.position.y
+		_active_scroll_sc.scroll_vertical = maxi(0, _active_scroll_sc.scroll_vertical - int(dy * 1.15))
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and _active_scroll_sc.get_global_rect().has_point(mb.position):
+				_scroll_dragging = true
+				_scroll_last_y = mb.position.y
+			elif not mb.pressed:
+				_scroll_dragging = false
+	elif event is InputEventMouseMotion and _scroll_dragging:
+		var mm := event as InputEventMouseMotion
+		var dy_m: float = mm.position.y - _scroll_last_y
+		_scroll_last_y = mm.position.y
+		if absf(dy_m) > 0.5:
+			_active_scroll_sc.scroll_vertical = maxi(0, _active_scroll_sc.scroll_vertical - int(dy_m * 1.15))
 
 
 func _rebuild_screen() -> void:
@@ -1037,6 +1082,7 @@ func _build_tab_plantilla(parent: Control) -> void:
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	h.add_child(sc)
+	_register_touch_scroll(sc)
 	var sv := VBoxContainer.new()
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_theme_constant_override("separation", 6)
@@ -1162,18 +1208,92 @@ func _build_tab_fichajes(parent: Control) -> void:
 			rp.add_child(rl)
 		return
 
+	# Filter & Search Toolbar (FC style)
+	var filter_bar := HBoxContainer.new()
+	filter_bar.add_theme_constant_override("separation", 6)
+	vb.add_child(filter_bar)
+	for pos_k in ["TODOS", "POR", "DEF", "MED", "DEL"]:
+		var fb := Button.new()
+		fb.text = pos_k
+		fb.focus_mode = Control.FOCUS_NONE
+		fb.custom_minimum_size = Vector2(62, 30)
+		if fichajes_pos_filter == pos_k:
+			UiTheme.style_primary_button(fb, UiTheme.COL_ACCENT)
+			fb.add_theme_color_override("font_color", Color(0.03, 0.06, 0.12))
+		var pk: String = str(pos_k)
+		fb.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			fichajes_pos_filter = pk
+			_rebuild_screen()
+		)
+		filter_bar.add_child(fb)
+
+	var srch := LineEdit.new()
+	srch.placeholder_text = "🔎 Buscar jugador o club..."
+	srch.text = fichajes_search
+	srch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	srch.custom_minimum_size = Vector2(140, 30)
+	srch.text_submitted.connect(func(new_t: String) -> void:
+		fichajes_search = new_t.strip_edges()
+		_rebuild_screen()
+	)
+	filter_bar.add_child(srch)
+
+	var b_sort := Button.new()
+	b_sort.text = "OVR ↓" if fichajes_sort == "ovr" else "Precio ↑"
+	b_sort.focus_mode = Control.FOCUS_NONE
+	b_sort.custom_minimum_size = Vector2(88, 30)
+	b_sort.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		fichajes_sort = "price" if fichajes_sort == "ovr" else "ovr"
+		_rebuild_screen()
+	)
+	filter_bar.add_child(b_sort)
+
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(sc)
+	_register_touch_scroll(sc)
 	var sv := VBoxContainer.new()
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sv.add_theme_constant_override("separation", 6)
+	sv.add_theme_constant_override("separation", 7)
 	sc.add_child(sv)
 
-	for p in CareerManager.transfer_market:
+	var filtered_market: Array[Dictionary] = []
+	var q_low := fichajes_search.to_lower()
+	for p_raw in CareerManager.transfer_market:
+		var p_pos := str(p_raw.get("pos", ""))
+		if fichajes_pos_filter != "TODOS" and p_pos != fichajes_pos_filter:
+			continue
+		if not q_low.is_empty():
+			var hay := (str(p_raw.get("name", "")) + " " + str(p_raw.get("from_club_name", ""))).to_lower()
+			if not hay.contains(q_low):
+				continue
+		filtered_market.append(p_raw)
+	if fichajes_sort == "price":
+		filtered_market.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a.get("asking_price", a.get("value", 0.0))) < float(b.get("asking_price", b.get("value", 0.0)))
+		)
+	else:
+		filtered_market.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return int(a.get("ovr", 0)) > int(b.get("ovr", 0))
+		)
+
+	if filtered_market.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "No hay jugadores que coincidan con el filtro."
+		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(empty_l, 13, UiTheme.COL_TEXT_MUTED)
+		sv.add_child(empty_l)
+
+	for p in filtered_market:
 		var pid := str(p["id"])
+		var p_ovr := int(p["ovr"])
+		var p_pos := str(p["pos"])
+		var pos_col := Color(0.95, 0.62, 0.14) if p_pos == "POR" else (Color(0.24, 0.62, 0.98) if p_pos == "DEF" else (Color(0.20, 0.88, 0.56) if p_pos == "MED" else Color(0.96, 0.34, 0.36)))
+		var ovr_col := Color(0.16, 0.92, 0.52) if p_ovr >= 80 else (UiTheme.COL_GOLD if p_ovr >= 75 else Color(0.76, 0.84, 0.94))
 		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.08, 0.13, 0.22, 0.92), UiTheme.COL_ACCENT if pid == neg_player_id else UiTheme.COL_BORDER, 8, 12, 6, 1))
+		row.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.10, 0.18, 0.94), UiTheme.COL_ACCENT if pid == neg_player_id else pos_col.darkened(0.45), 10, 12, 8, 1))
 		sv.add_child(row)
 		var rv := VBoxContainer.new()
 		rv.add_theme_constant_override("separation", 6)
@@ -1183,8 +1303,18 @@ func _build_tab_fichajes(parent: Control) -> void:
 		rh.add_theme_constant_override("separation", 10)
 		rv.add_child(rh)
 
+		var pos_badge := PanelContainer.new()
+		pos_badge.add_theme_stylebox_override("panel", UiTheme.make_panel_style(pos_col.darkened(0.65), pos_col, 6, 8, 4, 1))
+		var pos_l := Label.new()
+		pos_l.text = p_pos
+		pos_l.custom_minimum_size = Vector2(34, 0)
+		pos_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(pos_l, 11, pos_col.lightened(0.25))
+		pos_badge.add_child(pos_l)
+		rh.add_child(pos_badge)
+
 		var fl := TextureRect.new()
-		fl.custom_minimum_size = Vector2(28, 19)
+		fl.custom_minimum_size = Vector2(30, 20)
 		fl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		fl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var fpath := str(p.get("from_flag", ""))
@@ -1192,23 +1322,42 @@ func _build_tab_fichajes(parent: Control) -> void:
 			fl.texture = load(fpath)
 		rh.add_child(fl)
 
-		var info := Label.new()
-		info.text = "[%s] %s (%d) — %s" % [str(p["pos"]), str(p["name"]), int(p["age"]), str(p.get("from_club_name", "Libre"))]
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rh.add_child(info)
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_v.add_theme_constant_override("separation", 1)
+		rh.add_child(info_v)
+		var name_l := Label.new()
+		name_l.text = str(p["name"])
+		UiTheme.style_heading(name_l, 14, Color.WHITE)
+		info_v.add_child(name_l)
+		var sub_l := Label.new()
+		sub_l.text = "%d años  •  %s" % [int(p["age"]), str(p.get("from_club_name", "Agente Libre"))]
+		UiTheme.style_heading(sub_l, 10, UiTheme.COL_TEXT_MUTED)
+		info_v.add_child(sub_l)
+
+		var ovr_p := PanelContainer.new()
+		ovr_p.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.03, 0.06, 0.12, 0.95), ovr_col, 7, 9, 4, 1))
+		var ovr_l := Label.new()
+		ovr_l.text = "%d" % p_ovr
+		UiTheme.style_mono(ovr_l, 14, ovr_col)
+		ovr_p.add_child(ovr_l)
+		rh.add_child(ovr_p)
 
 		var asking := float(p.get("asking_price", p["value"]))
 		var clause := float(p.get("release_clause", float(p["value"]) * 1.35))
 		var loan_f := float(p.get("loan_fee", float(p["value"]) * 0.22))
 		var stats := Label.new()
-		stats.text = "OVR %d | Pide $%.1fM" % [int(p["ovr"]), asking]
-		UiTheme.style_mono(stats, 12, UiTheme.COL_GOLD)
+		stats.text = "$%.1fM" % asking
+		stats.custom_minimum_size = Vector2(66, 0)
+		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UiTheme.style_mono(stats, 13, UiTheme.COL_GOLD)
 		rh.add_child(stats)
 
 		var b_neg := Button.new()
-		b_neg.text = "Negociar"
-		b_neg.custom_minimum_size = Vector2(92, 32)
-		UiTheme.style_primary_button(b_neg, UiTheme.COL_ACCENT)
+		b_neg.text = "Cerrar" if pid == neg_player_id else "Negociar"
+		b_neg.focus_mode = Control.FOCUS_NONE
+		b_neg.custom_minimum_size = Vector2(92, 34)
+		UiTheme.style_primary_button(b_neg, UiTheme.COL_GOLD if pid == neg_player_id else UiTheme.COL_ACCENT)
 		b_neg.pressed.connect(func() -> void:
 			AudioManager.play_sfx("click")
 			neg_player_id = "" if neg_player_id == pid else pid
@@ -1534,6 +1683,7 @@ func _build_tab_competiciones(parent: Control) -> void:
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(sc)
+	_register_touch_scroll(sc)
 	var sv := VBoxContainer.new()
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_theme_constant_override("separation", 4)
@@ -1546,9 +1696,11 @@ func _build_tab_competiciones(parent: Control) -> void:
 			if str(CareerManager.standings[ri_q].get("club_id", "")) == CareerManager.club_id:
 				my_rank = ri_q + 1
 				break
-		var is_conmebol_lg := str(lg.get("region", "")) == "CONMEBOL"
-		var top_cup := "CONMEBOL Libertadores" if is_conmebol_lg else "UEFA Champions League"
-		var sec_cup := "CONMEBOL Sudamericana" if is_conmebol_lg else "UEFA Europa League"
+		var lid_q := str(lg.get("id", ""))
+		var is_conmebol_lg := lid_q in ["EC", "AR", "BR", "CO", "UY", "PE", "VE"] or str(lg.get("region", "")) == "CONMEBOL"
+		var is_concacaf_lg := lid_q == "US" or str(lg.get("region", "")) == "CONCACAF"
+		var top_cup := "CONMEBOL Libertadores" if is_conmebol_lg else ("CONCACAF Champions Cup" if is_concacaf_lg else "UEFA Champions League")
+		var sec_cup := "CONMEBOL Sudamericana" if is_conmebol_lg else ("Leagues Cup" if is_concacaf_lg else "UEFA Europa League")
 		var q_status := "Clasificas a %s (Grupos)" % top_cup if my_rank <= 4 else ("Clasificas a %s (Grupos)" % sec_cup if my_rank <= 6 else "Fuera de puestos internacionales")
 		var q_leg := Label.new()
 		q_leg.text = "🟢 1°–4°: %s   •   🔵 5°–6°: %s   |   Tu puesto #%d: %s" % [top_cup, sec_cup, my_rank, q_status]
