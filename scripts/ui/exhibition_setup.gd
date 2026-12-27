@@ -29,7 +29,11 @@ const COL_CORAL := Color(0.94, 0.34, 0.36)
 const COL_GOLD := Color(0.96, 0.80, 0.34)
 
 
+const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+
+
 func _ready() -> void:
+	NTDataScript.ensure_registered(GameData)
 	theme = UiTheme.theme_main
 	difficulty_key = str(GameData.user_settings.get("difficulty", "aficionado"))
 	duration_sec = float(GameData.user_settings.get("duration_sec", 120.0))
@@ -454,7 +458,7 @@ func _build_team_showcase(is_home: bool, club: Dictionary, lg: Dictionary, accen
 
 	var crest_c := CenterContainer.new()
 	vb.add_child(crest_c)
-	crest_c.add_child(UiTheme.create_club_badge(club, 78))
+	crest_c.add_child(NTDataScript.get_flag_badge(club, 78) if str(club.get("id", "")).begins_with("NT_") else UiTheme.create_club_badge(club, 78))
 
 	var nm := Label.new()
 	nm.text = str(club.get("name", "Club")).to_upper()
@@ -601,7 +605,7 @@ func _build_club_column(is_home: bool, lg: Dictionary, glow_col: Color) -> Contr
 		sh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		slot.add_child(sh)
 
-		var badge := UiTheme.create_club_badge(c, 42 if is_sel else 28)
+		var badge := NTDataScript.get_flag_badge(c, 42 if is_sel else 28) if str(c.get("id", "")).begins_with("NT_") else UiTheme.create_club_badge(c, 42 if is_sel else 28)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sh.add_child(badge)
 

@@ -169,7 +169,34 @@ var _last_pass_was_offside_check := false
 var _offside_receiver: Footballer3D = null
 
 
+const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
+const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+
+
+func _get_squad_safe(cid: String) -> Array[Dictionary]:
+	if cid.begins_with("NT_"):
+		var nt_sq := NTDataScript.get_squad(cid)
+		if not nt_sq.is_empty():
+			return nt_sq
+	return GameData.generate_squad_for_club(cid)
+
+
+func _sync_touch_visibility_for_gamepad(_dev := -1, _connected := false) -> void:
+	if control_mode == "espectador":
+		return
+	var auto_hide := bool(GameData.user_settings.get("auto_hide_touch_gamepad", true))
+	var has_pad := not Input.get_connected_joypads().is_empty()
+	var show_touch := not (auto_hide and has_pad)
+	if joystick != null:
+		joystick.visible = show_touch
+	if action_pad != null:
+		action_pad.visible = show_touch
+
+
 func _ready() -> void:
+	NTDataScript.ensure_registered(GameData)
+	if not Input.joy_connection_changed.is_connected(_sync_touch_visibility_for_gamepad):
+		Input.joy_connection_changed.connect(_sync_touch_visibility_for_gamepad)
 	mode = str(GameData.match_config.get("mode", "exhibition"))
 	drill_type = str(GameData.match_config.get("drill_type", "target_shot"))
 	weather = str(GameData.match_config.get("weather", "soleado"))
@@ -242,7 +269,11 @@ func _build_environment_and_lights() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.05
 	sun.shadow_normal_bias = 1.2
-	sun.directional_shadow_max_distance = 130.0
+	if UiTheme.is_touch:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 62.0
+	else:
+		sun.directional_shadow_max_distance = 130.0
 
 	match weather:
 		"noche":
@@ -1244,8 +1275,8 @@ func _haptic(duration_ms: int) -> void:
 
 
 func _spawn_teams() -> void:
-	var h_squad := CareerManager.squad if (mode == "career" and not CareerManager.squad.is_empty()) else GameData.generate_squad_for_club(str(home_club["id"]))
-	var a_squad := GameData.generate_squad_for_club(str(away_club["id"]))
+	var h_squad := CareerManager.squad if (mode == "career" and not CareerManager.squad.is_empty()) else _get_squad_safe(str(home_club["id"]))
+	var a_squad := _get_squad_safe(str(away_club["id"]))
 
 	# Filter available players (non-injured, non-suspended) for home squad
 	var avail_home: Array[Dictionary] = []
@@ -3996,6 +4027,7 @@ func _build_hud() -> void:
 	# Right Action Pad: EA SPORTS FC Mobile 4-button ergonomic multi-touch arc
 	action_pad = FCActionPad.new()
 	action_pad.visible = (control_mode != "espectador" and mode != "penalties")
+	_sync_touch_visibility_for_gamepad()
 	action_pad.size_flags_vertical = Control.SIZE_SHRINK_END
 	action_pad.pass_down.connect(_on_pass_down)
 	action_pad.pass_up.connect(_on_pass_up)
@@ -4337,13 +4369,14 @@ func _populate_pause_modal() -> void:
 	b_cfg.text = "⚙ Ajustes"
 	b_cfg.pressed.connect(func() -> void:
 		AudioManager.play_sfx("click")
-		UiTheme.build_settings_modal(modal_layer, func() -> void:
+		SettingsOverlayScript.open(modal_layer, func() -> void:
 			if radar != null:
 				radar.visible = bool(GameData.user_settings.get("show_radar", true))
 			if joystick != null:
 				joystick.apply_touch_prefs()
 			if action_pad != null:
 				action_pad.apply_touch_prefs()
+			_sync_touch_visibility_for_gamepad()
 		)
 	)
 	act.add_child(b_cfg)

@@ -7,7 +7,12 @@ var _diff_pill_lbl: Label
 var _active_nav := "inicio"
 
 
+const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
+const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+
+
 func _ready() -> void:
+	NTDataScript.ensure_registered(GameData)
 	theme = UiTheme.theme_main
 	AudioManager.set_menu_music()
 	_build_ui()
@@ -140,7 +145,7 @@ func _build_ui() -> void:
 		["jugar", "JUGAR", func() -> void: get_tree().change_scene_to_file("res://scenes/exhibition_setup.tscn")],
 		["carrera", "CARRERA", func() -> void: get_tree().change_scene_to_file("res://scenes/career_hub.tscn")],
 		["torneos", "TORNEOS", func() -> void: get_tree().change_scene_to_file("res://scenes/extra_modes.tscn")],
-		["ajustes", "AJUSTES", func() -> void: UiTheme.build_settings_modal(self, _refresh_diff_pill)],
+		["ajustes", "AJUSTES", func() -> void: SettingsOverlayScript.open(self, _refresh_diff_pill)],
 	]
 	for item in nav_items:
 		var nb := Button.new()
@@ -199,7 +204,7 @@ func _build_ui() -> void:
 	btn_opts.size_flags_stretch_ratio = 0.92
 	btn_opts.pressed.connect(func() -> void:
 		AudioManager.play_sfx("click")
-		UiTheme.build_settings_modal(self, _refresh_diff_pill)
+		SettingsOverlayScript.open(self, _refresh_diff_pill)
 	)
 	left_col.add_child(btn_opts)
 

@@ -14,7 +14,18 @@ var neg_player_id := ""
 var neg_offer_val := 0.0
 
 
+const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
+const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+const NT_STATE_PATH := "user://nt_career_state.json"
+
+var _local_nt_id := ""
+var _pending_nt_id := ""
+var _rejected_nt_key := ""
+
+
 func _ready() -> void:
+	NTDataScript.ensure_registered(GameData)
+	_load_local_nt_state()
 	theme = UiTheme.theme_main
 	AudioManager.set_menu_music()
 	_rebuild_screen()
@@ -636,7 +647,7 @@ func _build_tab_inicio(parent: Control) -> void:
 	b_cfg.add_theme_stylebox_override("normal", UiTheme.make_panel_style(Color(0.07, 0.11, 0.17, 0.94), Color(0.26, 0.36, 0.48, 0.7), 10, 12, 10, 1))
 	b_cfg.pressed.connect(func() -> void:
 		AudioManager.play_sfx("click")
-		UiTheme.build_settings_modal(self)
+		SettingsOverlayScript.open(self)
 	)
 	act_grid.add_child(b_cfg)
 
@@ -674,14 +685,14 @@ func _build_tab_inicio(parent: Control) -> void:
 			ol.add_theme_color_override("font_color", UiTheme.COL_ACCENT if done else Color(0.86, 0.91, 0.96))
 			mv.add_child(ol)
 
-	# National Team Call-up / World Cup & Confederation Strip
+	# National Team Call-up: active flag OR random official invitation letter (Aceptar / Rechazar)
 	var nt_row := HBoxContainer.new()
-	nt_row.add_theme_constant_override("separation", 8)
+	nt_row.add_theme_constant_override("separation", 6)
 	mv.add_child(nt_row)
 	var cur_nt_id := _safe_nt_id()
 	if not cur_nt_id.is_empty() and GameData.clubs.has(cur_nt_id):
 		var nt_c := GameData.get_club(cur_nt_id)
-		nt_row.add_child(UiTheme.create_club_badge(nt_c, 26))
+		nt_row.add_child(NTDataScript.get_flag_badge(nt_c, 28))
 		var nt_comp := _safe_nt_comp()
 		var nt_lbl := Label.new()
 		nt_lbl.text = "%s (%s) • %s" % [str(nt_c.get("name", "")), str(nt_c.get("confederation", "")), nt_comp]
@@ -692,7 +703,7 @@ func _build_tab_inicio(parent: Control) -> void:
 		var b_nt_play := Button.new()
 		b_nt_play.text = "▶ Jugar"
 		b_nt_play.focus_mode = Control.FOCUS_NONE
-		b_nt_play.custom_minimum_size = Vector2(76, 26)
+		b_nt_play.custom_minimum_size = Vector2(74, 26)
 		b_nt_play.add_theme_font_size_override("font_size", 10)
 		UiTheme.style_primary_button(b_nt_play, gold)
 		b_nt_play.add_theme_color_override("font_color", Color(0.05, 0.07, 0.12))
@@ -717,29 +728,48 @@ func _build_tab_inicio(parent: Control) -> void:
 			get_tree().change_scene_to_file("res://scenes/match_3d.tscn")
 		)
 		nt_row.add_child(b_nt_play)
-		var b_nt_chg := Button.new()
-		b_nt_chg.text = "⇄"
-		b_nt_chg.focus_mode = Control.FOCUS_NONE
-		b_nt_chg.custom_minimum_size = Vector2(28, 26)
-		b_nt_chg.pressed.connect(func() -> void:
-			AudioManager.play_sfx("click")
-			_open_national_callup_modal()
-		)
-		nt_row.add_child(b_nt_chg)
 	else:
-		var b_call := Button.new()
-		b_call.text = "🌍 Convocatoria Selección (Mundial / Copas)"
-		b_call.focus_mode = Control.FOCUS_NONE
-		b_call.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_call.custom_minimum_size = Vector2(0, 28)
-		b_call.add_theme_font_size_override("font_size", 11)
-		UiTheme.style_primary_button(b_call, cyan)
-		b_call.add_theme_color_override("font_color", Color(0.03, 0.06, 0.12))
-		b_call.pressed.connect(func() -> void:
-			AudioManager.play_sfx("click")
-			_open_national_callup_modal()
-		)
-		nt_row.add_child(b_call)
+		var offer_id := _ensure_random_nt_offer()
+		if not offer_id.is_empty() and GameData.clubs.has(offer_id):
+			var off_c := GameData.get_club(offer_id)
+			var off_comp := "Copa del Mundo" if (CareerManager.season % 2) == 0 else str(off_c.get("continental_comp", "Copa del Mundo"))
+			nt_row.add_child(NTDataScript.get_flag_badge(off_c, 26))
+			var olbl := Label.new()
+			olbl.text = "📩 Carta: %s (%s) — %s" % [str(off_c.get("name", "")), str(off_c.get("confederation", "")), off_comp]
+			olbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			olbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			olbl.add_theme_font_size_override("font_size", 10)
+			olbl.add_theme_color_override("font_color", cyan)
+			nt_row.add_child(olbl)
+			var b_acc := Button.new()
+			b_acc.text = "✓"
+			b_acc.focus_mode = Control.FOCUS_NONE
+			b_acc.custom_minimum_size = Vector2(30, 26)
+			UiTheme.style_primary_button(b_acc, UiTheme.COL_ACCENT)
+			b_acc.pressed.connect(func() -> void:
+				AudioManager.play_sfx("confirm")
+				_safe_accept_nt(offer_id)
+				status_toast = "🌍 ¡Ahora diriges a la Selección de %s!" % str(off_c.get("name", ""))
+				_rebuild_screen()
+			)
+			nt_row.add_child(b_acc)
+			var b_dec := Button.new()
+			b_dec.text = "✕"
+			b_dec.focus_mode = Control.FOCUS_NONE
+			b_dec.custom_minimum_size = Vector2(30, 26)
+			b_dec.pressed.connect(func() -> void:
+				AudioManager.play_sfx("click")
+				_reject_nt_offer()
+				status_toast = "Has rechazado la oferta de %s." % str(off_c.get("name", ""))
+				_rebuild_screen()
+			)
+			nt_row.add_child(b_dec)
+		else:
+			var wait_l := Label.new()
+			wait_l.text = "📭 Sin cartas de selección pendientes esta jornada."
+			wait_l.add_theme_font_size_override("font_size", 10)
+			wait_l.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+			nt_row.add_child(wait_l)
 
 	# Card 2: NOTICIAS
 	var news_c := PanelContainer.new()
@@ -1425,39 +1455,59 @@ func _build_tab_competiciones(parent: Control) -> void:
 
 	if comp_subtab == "liga":
 		CareerManager.sort_standings()
-		var hdr := Label.new()
-		hdr.text = "POS   CLUB                                   PJ   G    E    P    DG   PTS"
-		UiTheme.style_mono(hdr, 13, UiTheme.COL_GOLD)
+		var hdr := HBoxContainer.new()
+		hdr.add_theme_constant_override("separation", 6)
 		sv.add_child(hdr)
+		for col_spec in [["POS", 34], ["CLUB", 0], ["PJ", 32], ["G", 28], ["E", 28], ["P", 28], ["DG", 38], ["PTS", 42]]:
+			var hl := Label.new()
+			hl.text = str(col_spec[0])
+			if int(col_spec[1]) > 0:
+				hl.custom_minimum_size = Vector2(int(col_spec[1]), 0)
+				hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			else:
+				hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			UiTheme.style_mono(hl, 11, UiTheme.COL_GOLD)
+			hdr.add_child(hl)
 		for i in range(CareerManager.standings.size()):
 			var r: Dictionary = CareerManager.standings[i]
-			var c := GameData.get_club(str(r["club_id"]))
-			var dg := int(r["gf"]) - int(r["gc"])
-			var is_me := str(r["club_id"]) == CareerManager.club_id
-			var line := Label.new()
-			line.text = "%2d.   %-34s  %2d   %2d   %2d   %2d  %+3d   %3d" % [
-				i + 1, str(c["name"]).left(34), int(r["pj"]), int(r["g"]), int(r["e"]), int(r["p"]), dg, int(r["pts"])
-			]
-			UiTheme.style_mono(line, 13, UiTheme.COL_ACCENT if is_me else UiTheme.COL_TEXT)
-			sv.add_child(line)
+			var cid_r := str(r.get("club_id", ""))
+			var c := GameData.get_club(cid_r)
+			var dg := int(r.get("gf", 0)) - int(r.get("gc", 0))
+			var is_me := (cid_r == CareerManager.club_id)
+			var row_p := PanelContainer.new()
+			row_p.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.08, 0.16, 0.24, 0.90) if is_me else Color(0.05, 0.08, 0.14, 0.55), UiTheme.COL_ACCENT if is_me else Color(0.18, 0.26, 0.36, 0.35), 6, 8, 4, 1 if is_me else 0))
+			sv.add_child(row_p)
+			var rh := HBoxContainer.new()
+			rh.add_theme_constant_override("separation", 6)
+			row_p.add_child(rh)
+			var lp := Label.new()
+			lp.text = "%d" % (i + 1)
+			lp.custom_minimum_size = Vector2(34, 0)
+			lp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UiTheme.style_mono(lp, 12, UiTheme.COL_ACCENT if is_me else UiTheme.COL_TEXT_MUTED)
+			rh.add_child(lp)
+			var club_h := HBoxContainer.new()
+			club_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			club_h.add_theme_constant_override("separation", 6)
+			club_h.add_child(UiTheme.create_club_badge(c, 22))
+			var ln := Label.new()
+			ln.text = str(c.get("name", ""))
+			ln.add_theme_font_size_override("font_size", 12)
+			ln.add_theme_color_override("font_color", UiTheme.COL_GOLD if is_me else Color.WHITE)
+			club_h.add_child(ln)
+			rh.add_child(club_h)
+			for val_s in [[str(int(r.get("pj", 0))), 32], [str(int(r.get("g", 0))), 28], [str(int(r.get("e", 0))), 28], [str(int(r.get("p", 0))), 28], ["%+d" % dg, 38], [str(int(r.get("pts", 0))), 42]]:
+				var vl := Label.new()
+				vl.text = str(val_s[0])
+				vl.custom_minimum_size = Vector2(int(val_s[1]), 0)
+				vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				UiTheme.style_mono(vl, 12, UiTheme.COL_GOLD if int(val_s[1]) == 42 else Color.WHITE)
+				rh.add_child(vl)
 	elif comp_subtab == "copa":
-		var st_lbl := Label.new()
-		st_lbl.text = "Estado en %s: %s" % [str(lg["cup_name"]), "En competencia" if CareerManager.domestic_cup_alive else "Eliminado"]
-		UiTheme.style_heading(st_lbl, 16, UiTheme.COL_ACCENT if CareerManager.domestic_cup_alive else UiTheme.COL_DANGER)
-		sv.add_child(st_lbl)
-		for m in CareerManager.domestic_cup_matches:
-			var ml := Label.new()
-			ml.text = "• %s vs %s  →  %s (%s)" % [str(m["round"]), str(m["opponent"]), str(m["score"]), "Victoria" if bool(m["won"]) else "Derrota"]
-			sv.add_child(ml)
+		_build_knockout_view(sv, str(lg.get("cup_name", "Copa Nacional")), "res://assets/crests/cup_%s.png" % str(lg.get("id", "EC")), CareerManager.domestic_cup_alive, CareerManager.domestic_cup_matches, CareerManager.domestic_cup_winner, ["Octavos de Final", "Cuartos de Final", "Semifinal", "Final"])
 	elif comp_subtab == "continental":
-		var st_lbl := Label.new()
-		st_lbl.text = "Estado en %s: %s" % [str(lg["cont_name"]), "En competencia" if CareerManager.cont_cup_alive else "Eliminado"]
-		UiTheme.style_heading(st_lbl, 16, UiTheme.COL_ACCENT if CareerManager.cont_cup_alive else UiTheme.COL_DANGER)
-		sv.add_child(st_lbl)
-		for m in CareerManager.cont_cup_matches:
-			var ml := Label.new()
-			ml.text = "• %s vs %s  →  %s (%s)" % [str(m["round"]), str(m["opponent"]), str(m["score"]), "Victoria" if bool(m["won"]) else "Derrota"]
-			sv.add_child(ml)
+		var c_logo := _local_comp_logo_path(str(lg.get("cont_name", "")), str(lg.get("id", "")))
+		_build_knockout_view(sv, str(lg.get("cont_name", "Copa Continental")), c_logo, CareerManager.cont_cup_alive, CareerManager.cont_cup_matches, CareerManager.cont_cup_winner, ["Fase de Grupos", "Octavos de Final", "Cuartos de Final", "Semifinal", "Final"])
 	else:
 		var vh := Label.new()
 		vh.text = "🏆 VITRINA DE TROFEOS DEL DT (%d títulos)" % CareerManager.trophy_cabinet.size()
@@ -1717,28 +1767,174 @@ func _local_make_comp_logo(res_path: String, px_size: int = 28) -> Control:
 
 
 func _safe_nt_list() -> Array[Dictionary]:
-	if GameData.has_method("get_national_teams"):
-		return GameData.call("get_national_teams")
-	return []
+	return NTDataScript.get_all_teams()
 
 
 func _safe_nt_id() -> String:
+	if not _local_nt_id.is_empty():
+		return _local_nt_id
 	var v: Variant = CareerManager.get("national_team_id")
 	return str(v) if v != null else ""
 
 
 func _safe_nt_comp() -> String:
-	if CareerManager.has_method("get_national_tournament_name"):
-		return str(CareerManager.call("get_national_tournament_name"))
+	var id_s := _safe_nt_id()
+	if not id_s.is_empty() and GameData.clubs.has(id_s):
+		if (CareerManager.season % 2) == 0:
+			return "Copa del Mundo"
+		return str(GameData.clubs[id_s].get("continental_comp", "Copa del Mundo"))
 	return "Copa del Mundo"
 
 
 func _safe_nt_rival() -> String:
-	if CareerManager.has_method("get_national_rival_id"):
-		return str(CareerManager.call("get_national_rival_id"))
-	return "NT_01"
+	var my_id := _safe_nt_id()
+	var nts := NTDataScript.get_all_teams()
+	var my_conf := str(GameData.clubs.get(my_id, {}).get("confederation", ""))
+	var is_wc := (CareerManager.season % 2) == 0
+	var pool: Array[String] = []
+	for nt in nts:
+		var cid := str(nt["id"])
+		if cid == my_id:
+			continue
+		if is_wc or str(nt.get("confederation", "")) == my_conf:
+			pool.append(cid)
+	if pool.is_empty():
+		for nt in nts:
+			if str(nt["id"]) != my_id:
+				pool.append(str(nt["id"]))
+	return pool[(CareerManager.season * 7 + CareerManager.matchday) % pool.size()] if not pool.is_empty() else "NT_01"
 
 
 func _safe_accept_nt(nt_id: String) -> void:
+	_local_nt_id = nt_id
+	_pending_nt_id = ""
+	_save_local_nt_state()
 	if CareerManager.has_method("accept_national_team"):
 		CareerManager.call("accept_national_team", nt_id)
+
+
+func _build_knockout_view(sv: VBoxContainer, comp_title: String, logo_path: String, is_alive: bool, matches: Array, winner_name: String, rounds: Array) -> void:
+	var hdr_p := PanelContainer.new()
+	hdr_p.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.11, 0.19, 0.94), UiTheme.COL_GOLD if is_alive else UiTheme.COL_DANGER, 12, 14, 10, 1))
+	sv.add_child(hdr_p)
+	var hh := HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 12)
+	hdr_p.add_child(hh)
+	if not logo_path.is_empty():
+		hh.add_child(_local_make_comp_logo(logo_path, 40))
+	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hh.add_child(hv)
+	var ht := Label.new()
+	ht.text = comp_title.to_upper()
+	UiTheme.style_heading(ht, 16, UiTheme.COL_GOLD)
+	hv.add_child(ht)
+	var hs := Label.new()
+	if not winner_name.is_empty():
+		hs.text = "🏆 Campeón: %s" % winner_name
+		hs.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+	elif is_alive:
+		hs.text = "En competencia — Avanza ganando cada llave eliminatoria"
+		hs.add_theme_color_override("font_color", UiTheme.COL_ACCENT)
+	else:
+		hs.text = "Eliminado en esta temporada"
+		hs.add_theme_color_override("font_color", UiTheme.COL_DANGER)
+	hs.add_theme_font_size_override("font_size", 12)
+	hv.add_child(hs)
+
+	# Visual round-by-round bracket strip
+	var grid := HBoxContainer.new()
+	grid.add_theme_constant_override("separation", 8)
+	sv.add_child(grid)
+	for i in range(rounds.size()):
+		var rname := str(rounds[i])
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var played := i < matches.size()
+		var won := bool(matches[i].get("won", false)) if played else false
+		var brd := (UiTheme.COL_ACCENT if won else UiTheme.COL_DANGER) if played else (UiTheme.COL_GOLD if i == matches.size() and is_alive else Color(0.24, 0.34, 0.44, 0.5))
+		card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.10, 0.17, 0.92), brd, 10, 10, 8, 2 if (i == matches.size() and is_alive) else 1))
+		grid.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.alignment = BoxContainer.ALIGNMENT_CENTER
+		cv.add_theme_constant_override("separation", 4)
+		card.add_child(cv)
+		var rt := Label.new()
+		rt.text = rname.to_upper()
+		rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(rt, 10, brd)
+		cv.add_child(rt)
+		if played:
+			var m: Dictionary = matches[i]
+			var opp_l := Label.new()
+			opp_l.text = "vs %s" % str(m.get("opponent", "Rival")).left(18)
+			opp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			opp_l.add_theme_font_size_override("font_size", 11)
+			cv.add_child(opp_l)
+			var sc_l := Label.new()
+			sc_l.text = "%s  (%s)" % [str(m.get("score", "-")), "GANADO" if won else "ELIM."]
+			sc_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UiTheme.style_mono(sc_l, 11, UiTheme.COL_ACCENT if won else UiTheme.COL_DANGER)
+			cv.add_child(sc_l)
+		elif i == matches.size() and is_alive:
+			var nx := Label.new()
+			nx.text = "PRÓXIMA RONDA\n(En curso)"
+			nx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nx.add_theme_font_size_override("font_size", 10)
+			nx.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+			cv.add_child(nx)
+		else:
+			var pd := Label.new()
+			pd.text = "Por definir"
+			pd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			pd.add_theme_font_size_override("font_size", 10)
+			pd.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+			cv.add_child(pd)
+
+
+func _load_local_nt_state() -> void:
+	if not FileAccess.file_exists(NT_STATE_PATH):
+		return
+	var f := FileAccess.open(NT_STATE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var d: Dictionary = parsed
+		_local_nt_id = str(d.get("active_id", ""))
+		_pending_nt_id = str(d.get("pending_id", ""))
+		_rejected_nt_key = str(d.get("rejected_key", ""))
+
+
+func _save_local_nt_state() -> void:
+	var f := FileAccess.open(NT_STATE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({
+			"active_id": _local_nt_id,
+			"pending_id": _pending_nt_id,
+			"rejected_key": _rejected_nt_key,
+		}))
+		f.close()
+
+
+func _ensure_random_nt_offer() -> String:
+	var key := "%s_s%d_b%d" % [CareerManager.club_id, CareerManager.season, int(CareerManager.matchday / 3)]
+	if _rejected_nt_key == key:
+		return ""
+	if not _pending_nt_id.is_empty() and GameData.clubs.has(_pending_nt_id):
+		return _pending_nt_id
+	var nts := NTDataScript.get_all_teams()
+	if nts.is_empty():
+		return ""
+	var seed_idx: int = abs((CareerManager.club_id + key).hash()) % nts.size()
+	_pending_nt_id = str(nts[seed_idx]["id"])
+	_save_local_nt_state()
+	return _pending_nt_id
+
+
+func _reject_nt_offer() -> void:
+	var key := "%s_s%d_b%d" % [CareerManager.club_id, CareerManager.season, int(CareerManager.matchday / 3)]
+	_rejected_nt_key = key
+	_pending_nt_id = ""
+	_save_local_nt_state()
