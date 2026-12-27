@@ -42,11 +42,26 @@ func _build_ball_mesh() -> void:
 	sm.rings = 16
 	_mesh_node.mesh = sm
 
-	# Modern FIFA / EA FC style curved-panel tournament ball (high-vis orange in snow)
-	var base_col := Color(0.99, 0.44, 0.06) if is_snow_pitch else Color(0.97, 0.98, 0.99)
+	# Modern FIFA / EA FC style curved-panel tournament ball (supports Exhibition ball_style + snow high-vis)
+	var b_style := str(GameData.match_config.get("ball_style", "clasico"))
+	var base_col := Color(0.97, 0.98, 0.99)
 	var panel_dark := Color(0.11, 0.14, 0.22)
-	var accent_a := Color(0.98, 0.88, 0.14) if is_snow_pitch else Color(0.08, 0.72, 0.95)
-	var accent_b := Color(0.98, 0.96, 0.92) if is_snow_pitch else Color(0.95, 0.76, 0.18)
+	var accent_a := Color(0.08, 0.72, 0.95)
+	var accent_b := Color(0.95, 0.76, 0.18)
+	if is_snow_pitch or b_style == "naranja":
+		base_col = Color(0.99, 0.44, 0.06)
+		accent_a = Color(0.98, 0.88, 0.14)
+		accent_b = Color(0.98, 0.96, 0.92)
+	elif b_style == "dorado":
+		base_col = Color(0.98, 0.96, 0.90)
+		panel_dark = Color(0.16, 0.14, 0.10)
+		accent_a = Color(0.96, 0.76, 0.18)
+		accent_b = Color(0.84, 0.62, 0.10)
+	elif b_style == "neon":
+		base_col = Color(0.12, 0.94, 0.56)
+		panel_dark = Color(0.06, 0.10, 0.18)
+		accent_a = Color(0.18, 0.88, 0.98)
+		accent_b = Color(0.98, 0.98, 1.0)
 	var seam_col := base_col.darkened(0.24)
 
 	var w := 256
