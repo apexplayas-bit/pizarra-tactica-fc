@@ -1,0 +1,32 @@
+name: Publish OTA Patch Asset
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach ota/patch.pck to"
+        required: true
+        default: "v1.0.1"
+
+permissions:
+  contents: write
+
+jobs:
+  attach-ota-pck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Attach ota/patch.pck to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ ! -f "ota/patch.pck" ]; then
+            echo "No ota/patch.pck found, skipping."
+            exit 0
+          fi
+          gh release upload "$TAG_NAME" "ota/patch.pck" --clobber
