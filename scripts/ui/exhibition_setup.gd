@@ -233,34 +233,24 @@ func _rebuild_ui() -> void:
 	)
 	lg_h.add_child(b_lp)
 
-	# Show 5 leagues centered around active league
-	for off in [-2, -1, 0, 1, 2]:
-		var li := posmod(cur_lg_idx + off, GameData.leagues.size())
+	# Show 5 leagues centered around active league (strictly typed for Android stability)
+	var offsets: Array[int] = [-2, -1, 0, 1, 2]
+	var lg_count: int = GameData.leagues.size()
+	for off in offsets:
+		var li: int = posmod(cur_lg_idx + off, lg_count)
 		var l_d: Dictionary = GameData.leagues[li]
-		var l_id := str(l_d["id"])
+		var l_id: String = str(l_d.get("id", ""))
 		var lb := Button.new()
 		lb.text = ""
 		lb.focus_mode = Control.FOCUS_NONE
-		lb.custom_minimum_size = Vector2(58, 42)
+		lb.custom_minimum_size = Vector2(60, 44)
 		var is_sel: bool = (off == 0)
-		var border := (COL_CYAN if active_side == 0 else COL_CORAL) if is_sel else Color(0.25, 0.34, 0.44, 0.4)
-		lb.add_theme_stylebox_override("normal", UiTheme.make_panel_style(Color(0.09, 0.14, 0.22, 0.92 if is_sel else 0.55), border, 8, 4, 3, 2 if is_sel else 1, is_sel))
-		var ic_c := CenterContainer.new()
-		ic_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		ic_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lb.add_child(ic_c)
-		var lp := UiTheme.get_competition_logo_path(str(l_d.get("name", "")), l_id)
-		if not lp.is_empty():
-			var tr := UiTheme.create_comp_logo(lp, 30 if is_sel else 24, true)
-			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ic_c.add_child(tr)
-		else:
-			var ll := Label.new()
-			ll.text = str(l_d.get("country", "")).left(3).to_upper()
-			ll.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			UiTheme.style_heading(ll, 11, Color.WHITE)
-			ic_c.add_child(ll)
-		var li_c := li
+		var border: Color = (COL_CYAN if active_side == 0 else COL_CORAL) if is_sel else Color(0.25, 0.34, 0.44, 0.45)
+		lb.add_theme_stylebox_override("normal", UiTheme.make_panel_style(Color(0.09, 0.14, 0.22, 0.92 if is_sel else 0.60), border, 8, 4, 3, 2 if is_sel else 1, is_sel))
+		var ic_box := _make_safe_league_chip(l_d, 30 if is_sel else 24)
+		ic_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lb.add_child(ic_box)
+		var li_c: int = li
 		lb.pressed.connect(func() -> void:
 			AudioManager.play_sfx("click")
 			if active_side == 0:
@@ -531,11 +521,11 @@ func _build_team_showcase(is_home: bool, club: Dictionary, lg: Dictionary, accen
 	kv.add_child(sw_h)
 	var c1 := ColorRect.new()
 	c1.custom_minimum_size = Vector2(20, 20)
-	c1.color = Color(club.get("primary", Color.WHITE))
+	c1.color = Color.from_string(str(club.get("primary", "#0ea5e9")), Color.WHITE)
 	sw_h.add_child(c1)
 	var c2 := ColorRect.new()
 	c2.custom_minimum_size = Vector2(20, 20)
-	c2.color = Color(club.get("secondary", Color.GRAY))
+	c2.color = Color.from_string(str(club.get("secondary", "#94a3b8")), Color.GRAY)
 	sw_h.add_child(c2)
 	var kl := Label.new()
 	kl.text = "UNIFORME"
@@ -551,11 +541,7 @@ func _build_team_showcase(is_home: bool, club: Dictionary, lg: Dictionary, accen
 	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	lv.add_theme_constant_override("separation", 2)
 	lg_p.add_child(lv)
-	var l_path := UiTheme.get_competition_logo_path(str(lg.get("name", "")), str(lg.get("id", "")))
-	if not l_path.is_empty():
-		var lc := CenterContainer.new()
-		lc.add_child(UiTheme.create_comp_logo(l_path, 22, true))
-		lv.add_child(lc)
+	lv.add_child(_make_safe_league_chip(lg, 22))
 	var ln_l := Label.new()
 	ln_l.text = str(lg.get("country", "")).to_upper()
 	ln_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -563,6 +549,32 @@ func _build_team_showcase(is_home: bool, club: Dictionary, lg: Dictionary, accen
 	lv.add_child(ln_l)
 
 	return outer
+
+
+func _make_safe_league_chip(lg: Dictionary, px: int) -> Control:
+	var c := CenterContainer.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.custom_minimum_size = Vector2(px + 4, px + 4)
+	var l_id: String = str(lg.get("id", ""))
+	var l_name: String = str(lg.get("name", ""))
+	var lp: String = UiTheme.get_competition_logo_path(l_name, l_id)
+	if not lp.is_empty() and ResourceLoader.exists(lp):
+		var tex: Texture2D = load(lp) as Texture2D
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(px, px)
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.add_child(tr)
+			return c
+	var ll := Label.new()
+	ll.text = str(lg.get("country", "LG")).left(3).to_upper()
+	ll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_heading(ll, 10, Color.WHITE)
+	c.add_child(ll)
+	return c
 
 
 func _build_club_column(is_home: bool, lg: Dictionary, glow_col: Color) -> Control:
@@ -591,10 +603,11 @@ func _build_club_column(is_home: bool, lg: Dictionary, glow_col: Color) -> Contr
 	)
 	vb.add_child(b_up)
 
-	for off in [-1, 0, 1]:
+	var col_offsets: Array[int] = [-1, 0, 1]
+	for off in col_offsets:
 		if clubs.is_empty():
 			continue
-		var ci := posmod(cur_idx + off, clubs.size())
+		var ci: int = posmod(cur_idx + off, clubs.size())
 		var c: Dictionary = clubs[ci]
 		var is_sel: bool = (off == 0)
 		var slot := Button.new()
