@@ -383,28 +383,37 @@ func _build_glb_character(
 				skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
 				skin_m.roughness = 0.62
 				mesh_inst.set_surface_override_material(0, skin_m)
-		# Surface 1: Club woven-fabric jersey with real club pattern (stripes/hoops/sash)
+		# Surface 1: Clean full-coverage club jersey (solid primary w/ subtle fabric roughness; avoids torn Mixamo UV seam bands)
 		if surf_cnt > 1:
-			var mat_jersey := _make_stylized_mat(Color.WHITE, 0.72, false, 0.14)
-			mat_jersey.albedo_texture = _get_jersey_texture(primary, secondary, pattern, is_goalkeeper)
-			mat_jersey.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var j_col := Color(0.14, 0.82, 0.44) if is_goalkeeper else primary
+			var mat_jersey := _make_stylized_mat(j_col, 0.66, false, 0.16)
+			mat_jersey.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			mat_jersey.vertex_color_use_as_albedo = false
+			mat_jersey.cull_mode = BaseMaterial3D.CULL_BACK
 			mat_jersey.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(1, mat_jersey)
 		# Surface 2: Shorts (use authentic club shorts color from kit sheets when available)
 		if surf_cnt > 2:
-			var shorts_col := secondary.darkened(0.08) if secondary.get_luminance() > 0.25 else primary.darkened(0.20)
-			if not is_goalkeeper and not club_id.is_empty():
+			var shorts_col := secondary.darkened(0.06) if secondary.get_luminance() > 0.25 else primary.darkened(0.18)
+			if is_goalkeeper:
+				shorts_col = Color(0.08, 0.10, 0.14)
+			elif not club_id.is_empty():
 				var _sh_hex := str(GameData.get_club(club_id).get("shorts", ""))
 				if not _sh_hex.is_empty():
 					shorts_col = Color(_sh_hex)
-			var mat_shorts := _make_stylized_mat(shorts_col, 0.76, false, 0.10)
-			mat_shorts.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var mat_shorts := _make_stylized_mat(shorts_col, 0.72, false, 0.12)
+			mat_shorts.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			mat_shorts.vertex_color_use_as_albedo = false
+			mat_shorts.cull_mode = BaseMaterial3D.CULL_BACK
 			mat_shorts.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(2, mat_shorts)
 		# Surface 3: High socks
 		if surf_cnt > 3:
-			var mat_socks := _make_stylized_mat(primary, 0.78, false, 0.08)
-			mat_socks.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var sock_col := Color(0.12, 0.72, 0.38) if is_goalkeeper else primary
+			var mat_socks := _make_stylized_mat(sock_col, 0.74, false, 0.10)
+			mat_socks.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			mat_socks.vertex_color_use_as_albedo = false
+			mat_socks.cull_mode = BaseMaterial3D.CULL_BACK
 			mat_socks.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(3, mat_socks)
 		# Surface 4: Modern cleats
@@ -1229,15 +1238,17 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		if norm_t > 0.72:
 			roll = lerpf(target_roll, 0.0, (norm_t - 0.72) / 0.28)
 		var peak_y := 0.20 if _dive_height_mode == 0 else (0.62 if _dive_height_mode == 1 else 1.08)
-		var lateral_reach := _dive_dir * arc * (0.42 if _dive_height_mode == 0 else 0.65)
+		var lateral_reach := _dive_dir * arc * (0.48 if _dive_height_mode == 0 else 0.78)
 		_set_clean_glb_pose("run", 0.16)
 		_body_pivot.rotation.z = roll
 		_body_pivot.rotation.x = 0.10 if _dive_height_mode == 2 else 0.18
-		_body_pivot.position.y = (0.04 if _dive_height_mode == 0 else 0.16) + arc * peak_y
+		_body_pivot.position.y = (0.05 if _dive_height_mode == 0 else 0.18) + arc * peak_y
 		_body_pivot.position.x = lateral_reach
-		# Full-stretch goalkeeper arms toward the ball without shoulder twist distortion
-		_add_bone_rot(_b_l_arm, Vector3(-1.15 * arc, 0.0, -0.35 * arc))
-		_add_bone_rot(_b_r_arm, Vector3(-1.15 * arc, 0.0, 0.35 * arc))
+		# Full-stretch goalkeeper arms + tucked trail knee
+		_add_bone_rot(_b_l_arm, Vector3(-1.35 * arc, 0.0, -0.45 * arc))
+		_add_bone_rot(_b_r_arm, Vector3(-1.35 * arc, 0.0, 0.45 * arc))
+		_add_bone_rot(_b_l_leg, Vector3(-0.38 * arc, 0.0, 0.0))
+		_add_bone_rot(_b_r_leg, Vector3(-0.22 * arc, 0.0, 0.0))
 		return
 
 	_body_pivot.position.x = lerpf(_body_pivot.position.x, 0.0, minf(1.0, delta * 14.0))
@@ -1264,19 +1275,22 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		_body_pivot.rotation.z = -0.22 * cp
 		_body_pivot.rotation.x = 0.16 * cp
 		_add_bone_rot(_b_r_upleg, Vector3(0.55 * cp, 0.0, 0.0))
+		_add_bone_rot(_b_l_arm, Vector3(-0.42 * cp, 0.0, -0.55 * cp))
 		_add_bone_rot(_b_spine, Vector3(0.12 * cp, 0.25 * cp, 0.0))
 		return
 
-	# 5c. Slide / Lunge Tackle Animation (deep low horizontal barrida)
+	# 5c. Slide / Lunge Tackle Animation (deep horizontal barrida with bracing arms)
 	if _tackle_timer > 0.0:
 		_tackle_timer = maxf(0.0, _tackle_timer - delta)
 		var t_arc := sin((_tackle_timer / 0.44) * PI)
 		_set_clean_glb_pose("walk", 0.0)
-		_body_pivot.position.y = -0.50 * t_arc
-		_body_pivot.rotation.x = -0.82 * t_arc
-		_add_bone_rot(_b_r_upleg, Vector3(0.85 * t_arc, 0.0, 0.0))
-		_add_bone_rot(_b_l_upleg, Vector3(-0.30 * t_arc, 0.0, 0.0))
-		_add_bone_rot(_b_l_leg, Vector3(-0.72 * t_arc, 0.0, 0.0))
+		_body_pivot.position.y = -0.56 * t_arc
+		_body_pivot.rotation.x = -0.88 * t_arc
+		_add_bone_rot(_b_r_upleg, Vector3(0.95 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_upleg, Vector3(-0.34 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_leg, Vector3(-0.78 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_arm, Vector3(0.25 * t_arc, 0.0, -0.68 * t_arc))
+		_add_bone_rot(_b_r_arm, Vector3(-0.22 * t_arc, 0.0, 0.62 * t_arc))
 		return
 
 	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))
@@ -1290,6 +1304,8 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		_body_pivot.rotation.x = 0.22 * cos((_header_timer / 0.48) * PI)
 		_add_bone_rot(_b_spine, Vector3(0.24 * h_arc, 0.0, 0.0))
 		_add_bone_rot(_b_head, Vector3(0.28 * h_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_arm, Vector3(-0.35 * h_arc, 0.0, -0.45 * h_arc))
+		_add_bone_rot(_b_r_arm, Vector3(-0.35 * h_arc, 0.0, 0.45 * h_arc))
 		return
 
 	# 6. Running / Sprinting / Walking native GLB playback (strictly synced to ground speed -> zero floating!)
@@ -1314,31 +1330,36 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 		var yaw_err := angle_difference(_visual_root.rotation.y, atan2(facing_dir.x, facing_dir.z))
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(yaw_err * 0.35, -0.18, 0.18), minf(1.0, delta * 10.0))
 		var run_phase := _idle_phase * lerpf(3.8, 5.6, sprint_factor)
-		var arm_pump := sin(run_phase) * lerpf(0.16, 0.32, sprint_factor)
-		_add_bone_rot(_b_spine, Vector3(lerpf(0.04, 0.11, sprint_factor), 0.0, sin(run_phase) * 0.04))
-		_add_bone_rot(_b_spine01, Vector3(0.0, -sin(run_phase) * 0.07 * (0.5 + sprint_factor * 0.5), 0.0))
-		_add_bone_rot(_b_l_arm, Vector3(arm_pump, 0.0, -0.06))
-		_add_bone_rot(_b_r_arm, Vector3(-arm_pump, 0.0, 0.06))
+		var arm_pump := sin(run_phase) * lerpf(0.20, 0.38, sprint_factor)
+		_add_bone_rot(_b_spine, Vector3(lerpf(0.04, 0.12, sprint_factor), 0.0, sin(run_phase) * 0.05))
+		_add_bone_rot(_b_spine01, Vector3(0.0, -sin(run_phase) * 0.08 * (0.5 + sprint_factor * 0.5), 0.0))
+		_add_bone_rot(_b_l_arm, Vector3(arm_pump, 0.0, -0.08))
+		_add_bone_rot(_b_r_arm, Vector3(-arm_pump, 0.0, 0.08))
 	else:
-		# 7. Clean Athletic Idle / Goalkeeper Ready Stance (alive breathing & arm relaxation)
+		# 7. Alive Athletic Idle / Active Goalkeeper Shot-Stopping Stance (zero stiff mannequins!)
 		_set_clean_glb_pose("walk", 0.0)
-		var breath := sin(_idle_phase) * 0.015
-		var sway := sin(_idle_phase * 0.65) * 0.025
-		var gk_crouch := -0.08 if is_goalkeeper else 0.0
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + breath, minf(1.0, delta * 10.0))
-		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, sway * (0.6 if is_goalkeeper else 1.0), minf(1.0, delta * 10.0))
+		var bounce := absf(sin(_idle_phase * (1.8 if is_goalkeeper else 1.1))) * (0.042 if is_goalkeeper else 0.020)
+		var sway := sin(_idle_phase * (1.3 if is_goalkeeper else 0.72)) * (0.055 if is_goalkeeper else 0.032)
+		var head_scan := sin(_idle_phase * 0.55) * 0.22
+		var gk_crouch := -0.09 if is_goalkeeper else 0.0
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + bounce, minf(1.0, delta * 10.0))
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, sway, minf(1.0, delta * 10.0))
 		if is_goalkeeper:
-			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.13, minf(1.0, delta * 8.0))
-			_add_bone_rot(_b_spine, Vector3(0.11, 0.0, 0.0))
-			_add_bone_rot(_b_l_arm, Vector3(-0.32, 0.0, -0.28))
-			_add_bone_rot(_b_r_arm, Vector3(-0.32, 0.0, 0.28))
-			_add_bone_rot(_b_l_fore, Vector3(-0.48, 0.0, 0.0))
-			_add_bone_rot(_b_r_fore, Vector3(-0.48, 0.0, 0.0))
+			var arm_wave := sin(_idle_phase * 2.4) * 0.10
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.15, minf(1.0, delta * 8.0))
+			_add_bone_rot(_b_spine, Vector3(0.12, sway * 0.5, 0.0))
+			_add_bone_rot(_b_head, Vector3(-0.08, head_scan * 0.7, 0.0))
+			_add_bone_rot(_b_l_arm, Vector3(-0.42 + arm_wave, 0.0, -0.46 - arm_wave * 0.5))
+			_add_bone_rot(_b_r_arm, Vector3(-0.42 - arm_wave, 0.0, 0.46 + arm_wave * 0.5))
+			_add_bone_rot(_b_l_fore, Vector3(-0.62, 0.0, 0.0))
+			_add_bone_rot(_b_r_fore, Vector3(-0.62, 0.0, 0.0))
 		else:
-			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.02, minf(1.0, delta * 10.0))
-			_add_bone_rot(_b_spine, Vector3(0.03 + breath, sway * 0.5, 0.0))
-			_add_bone_rot(_b_l_arm, Vector3(0.04, 0.0, -0.08 - breath * 0.8))
-			_add_bone_rot(_b_r_arm, Vector3(0.04, 0.0, 0.08 + breath * 0.8))
+			var arm_sway := sin(_idle_phase * 1.15) * 0.08
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.03, minf(1.0, delta * 10.0))
+			_add_bone_rot(_b_spine, Vector3(0.03 + bounce * 0.8, sway * 0.7, 0.0))
+			_add_bone_rot(_b_head, Vector3(0.0, head_scan, 0.0))
+			_add_bone_rot(_b_l_arm, Vector3(arm_sway, 0.0, -0.10 - bounce))
+			_add_bone_rot(_b_r_arm, Vector3(-arm_sway, 0.0, 0.10 + bounce))
 
 	# 8. Kick / Pass / Power Shot bounded anatomical overlay with opposite-arm counterbalance
 	if _kick_timer > 0.0:

@@ -1477,6 +1477,21 @@ func _build_tab_competiciones(parent: Control) -> void:
 
 	if comp_subtab == "liga":
 		CareerManager.sort_standings()
+		var my_rank := 1
+		for ri_q in range(CareerManager.standings.size()):
+			if str(CareerManager.standings[ri_q].get("club_id", "")) == CareerManager.club_id:
+				my_rank = ri_q + 1
+				break
+		var is_conmebol_lg := str(lg.get("region", "")) == "CONMEBOL"
+		var top_cup := "CONMEBOL Libertadores" if is_conmebol_lg else "UEFA Champions League"
+		var sec_cup := "CONMEBOL Sudamericana" if is_conmebol_lg else "UEFA Europa League"
+		var q_status := "Clasificas a %s (Grupos)" % top_cup if my_rank <= 4 else ("Clasificas a %s (Grupos)" % sec_cup if my_rank <= 6 else "Fuera de puestos internacionales")
+		var q_leg := Label.new()
+		q_leg.text = "🟢 1°–4°: %s   •   🔵 5°–6°: %s   |   Tu puesto #%d: %s" % [top_cup, sec_cup, my_rank, q_status]
+		q_leg.add_theme_font_size_override("font_size", 11)
+		q_leg.add_theme_color_override("font_color", UiTheme.COL_ACCENT if my_rank <= 4 else (UiTheme.COL_INFO if my_rank <= 6 else UiTheme.COL_TEXT_MUTED))
+		sv.add_child(q_leg)
+
 		var hdr := HBoxContainer.new()
 		hdr.add_theme_constant_override("separation", 6)
 		sv.add_child(hdr)
@@ -1803,29 +1818,32 @@ func _safe_nt_id() -> String:
 func _safe_nt_comp() -> String:
 	var id_s := _safe_nt_id()
 	if not id_s.is_empty() and GameData.clubs.has(id_s):
+		var my_conf := str(GameData.clubs[id_s].get("confederation", "CONMEBOL"))
 		if (CareerManager.season % 2) == 0:
-			return "Copa del Mundo"
-		return str(GameData.clubs[id_s].get("continental_comp", "Copa del Mundo"))
-	return "Copa del Mundo"
+			if CareerManager.matchday <= 8:
+				return "Eliminatorias Mundialistas (%s)" % my_conf
+			return "Copa del Mundo — Fase Final"
+		return str(GameData.clubs[id_s].get("continental_comp", "Copa Continental"))
+	return "Eliminatorias Mundialistas"
 
 
 func _safe_nt_rival() -> String:
 	var my_id := _safe_nt_id()
 	var nts := NTDataScript.get_all_teams()
-	var my_conf := str(GameData.clubs.get(my_id, {}).get("confederation", ""))
-	var is_wc := (CareerManager.season % 2) == 0
+	var my_conf := str(GameData.clubs.get(my_id, {}).get("confederation", "CONMEBOL"))
+	# Only mix confederations during the World Cup Final Tournament (season even & matchday > 8)
+	var is_wc_finals := (CareerManager.season % 2) == 0 and CareerManager.matchday > 8
 	var pool: Array[String] = []
 	for nt in nts:
 		var cid := str(nt["id"])
 		if cid == my_id:
 			continue
-		if is_wc or str(nt.get("confederation", "")) == my_conf:
+		if is_wc_finals or str(nt.get("confederation", "")) == my_conf:
 			pool.append(cid)
 	if pool.is_empty():
-		for nt in nts:
-			if str(nt["id"]) != my_id:
-				pool.append(str(nt["id"]))
-	return pool[(CareerManager.season * 7 + CareerManager.matchday) % pool.size()] if not pool.is_empty() else "NT_01"
+		# Single-nation confederation fallback: regional friendly against same tier
+		return my_id
+	return pool[(CareerManager.season * 7 + CareerManager.matchday) % pool.size()]
 
 
 func _safe_accept_nt(nt_id: String) -> void:
@@ -2342,6 +2360,54 @@ func _build_tab_seleccion(parent: Control) -> void:
 	ts.text = "%s  •  Torneo: %s  •  Próximo rival: vs %s" % [nt_conf, nt_comp, str(rival_c.get("name", "Rival"))]
 	UiTheme.style_heading(ts, 12, UiTheme.COL_GOLD)
 	tv.add_child(ts)
+
+	# Confederation-only tournament table (strictly no mixed confederations!)
+	var conf_p := PanelContainer.new()
+	conf_p.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.09, 0.16, 0.94), Color(0.24, 0.36, 0.48, 0.7), 10, 12, 8, 1))
+	vb.add_child(conf_p)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 4)
+	conf_p.add_child(cv)
+	var ch := Label.new()
+	var is_wc_finals_now := (CareerManager.season % 2) == 0 and CareerManager.matchday > 8
+	ch.text = "TABLA %s — %s" % ["MUNDIAL (FASE FINAL)" if is_wc_finals_now else nt_conf, nt_comp.to_upper()]
+	UiTheme.style_heading(ch, 12, UiTheme.COL_ACCENT)
+	cv.add_child(ch)
+	var conf_teams: Array[Dictionary] = []
+	for nt_entry in NTDataScript.get_all_teams():
+		if is_wc_finals_now or str(nt_entry.get("confederation", "")) == nt_conf:
+			conf_teams.append(nt_entry)
+	var c_pj := mini(6, int(CareerManager.matchday / 2))
+	var c_rng := RandomNumberGenerator.new()
+	c_rng.seed = hash("%s_%s_s%d" % [nt_conf, nt_comp, CareerManager.season])
+	for ci in range(conf_teams.size()):
+		var ct: Dictionary = conf_teams[ci]
+		var cw := 0
+		var cd := 0
+		var cl := 0
+		for _m in range(c_pj):
+			var roll := c_rng.randi_range(0, 100)
+			if roll < 45 + (int(ct.get("ovr", 80)) - 81) * 3:
+				cw += 1
+			elif roll < 72:
+				cd += 1
+			else:
+				cl += 1
+		var row_c := HBoxContainer.new()
+		row_c.add_theme_constant_override("separation", 8)
+		cv.add_child(row_c)
+		row_c.add_child(NTDataScript.get_flag_badge(ct, 24))
+		var nm_c := Label.new()
+		nm_c.text = "%s (%s)" % [str(ct.get("name", "")), str(ct.get("confederation", ""))]
+		nm_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_c.add_theme_font_size_override("font_size", 11)
+		nm_c.add_theme_color_override("font_color", UiTheme.COL_GOLD if str(ct.get("id", "")) == cur_nt_id else Color.WHITE)
+		row_c.add_child(nm_c)
+		var st_c := Label.new()
+		st_c.text = "%dPJ  %dG-%dE-%dP  %dPTS" % [c_pj, cw, cd, cl, cw * 3 + cd]
+		st_c.add_theme_font_size_override("font_size", 11)
+		st_c.add_theme_color_override("font_color", UiTheme.COL_ACCENT if ci < 2 else UiTheme.COL_TEXT_MUTED)
+		row_c.add_child(st_c)
 
 	var bp := Button.new()
 	bp.text = "▶ JUGAR %s" % nt_comp.to_upper()
