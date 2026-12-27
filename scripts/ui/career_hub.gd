@@ -16,6 +16,7 @@ var neg_offer_val := 0.0
 
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+const ShopDataScript := preload("res://scripts/data/shop_data.gd")
 const NT_STATE_PATH := "user://nt_career_state.json"
 
 var _local_nt_id := ""
@@ -276,10 +277,24 @@ func _build_career_dashboard(parent: Control) -> void:
 	UiTheme.style_heading(m_title, 22, Color.WHITE)
 	UiTheme.add_text_outline(m_title, 2)
 	title_v.add_child(m_title)
+	var m_st := ShopDataScript.load_state()
+	var dt_name := str(m_st.get("manager_name", "Alejandro Ruiz"))
+	var dt_nat := str(m_st.get("manager_nation", "Ecuador"))
 	var csub := Label.new()
-	csub.text = "TEMPORADA %d  •  %s  •  OVR %d" % [CareerManager.season, str(club.get("name", "")).to_upper(), CareerManager.get_team_ovr()]
+	csub.text = "DT: %s (%s)  •  TEMP. %d  •  %s  •  OVR %d" % [dt_name.to_upper(), dt_nat, CareerManager.season, str(club.get("name", "")).to_upper(), CareerManager.get_team_ovr()]
 	UiTheme.style_heading(csub, 10, cyan)
 	title_v.add_child(csub)
+
+	var btn_dt := Button.new()
+	btn_dt.text = "✎ DT"
+	btn_dt.focus_mode = Control.FOCUS_NONE
+	btn_dt.custom_minimum_size = Vector2(56, 30)
+	btn_dt.add_theme_font_size_override("font_size", 10)
+	btn_dt.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		_open_manager_profile_modal()
+	)
+	top_h.add_child(btn_dt)
 
 	var tsp := Control.new()
 	tsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -364,8 +379,9 @@ func _build_career_dashboard(parent: Control) -> void:
 	var tabs := [
 		["inicio", "CENTRAL"],
 		["plantilla", "PLANTILLA"],
-		["fichajes", "TRANSFERENCIAS"],
+		["fichajes", "FICHAJES"],
 		["cantera", "CANTERA"],
+		["seleccion", "SELECCIÓN"],
 		["club", "OFICINA"],
 		["competiciones", "COMPETICIONES"],
 	]
@@ -422,6 +438,7 @@ func _build_career_dashboard(parent: Control) -> void:
 			"plantilla": _build_tab_plantilla(wrap)
 			"fichajes": _build_tab_fichajes(wrap)
 			"cantera": _build_tab_cantera(wrap)
+			"seleccion": _build_tab_seleccion(wrap)
 			"club": _build_tab_club(wrap)
 			"competiciones": _build_tab_competiciones(wrap)
 
@@ -1938,3 +1955,287 @@ func _reject_nt_offer() -> void:
 	_rejected_nt_key = key
 	_pending_nt_id = ""
 	_save_local_nt_state()
+
+
+func _open_manager_profile_modal() -> void:
+	var st := ShopDataScript.load_state()
+	var overlay := ColorRect.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.01, 0.025, 0.06, 0.84)
+	add_child(overlay)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(cc)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 340)
+	panel.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.09, 0.16, 0.98), Color(0.24, 0.88, 0.96), 14, 20, 16, 2, true))
+	cc.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+
+	var t := Label.new()
+	t.text = "👤 PERFIL DEL DIRECTOR TÉCNICO"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiTheme.style_heading(t, 18, UiTheme.COL_GOLD)
+	vb.add_child(t)
+
+	var name_l := Label.new()
+	name_l.text = "Nombre del Técnico:"
+	UiTheme.style_heading(name_l, 12, UiTheme.COL_TEXT_MUTED)
+	vb.add_child(name_l)
+	var edit_name := LineEdit.new()
+	edit_name.text = str(st.get("manager_name", "Alejandro Ruiz"))
+	edit_name.placeholder_text = "Escribe tu nombre de DT..."
+	vb.add_child(edit_name)
+
+	var nat_l := Label.new()
+	nat_l.text = "Nacionalidad:"
+	UiTheme.style_heading(nat_l, 12, UiTheme.COL_TEXT_MUTED)
+	vb.add_child(nat_l)
+
+	var sel_nat := [str(st.get("manager_nation", "Ecuador")), str(st.get("manager_flag", "res://assets/flags/flag_EC.png"))]
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 120)
+	vb.add_child(sc)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	sc.add_child(grid)
+
+	var nat_btns: Array[Button] = []
+	var all_nts := NTDataScript.get_all_teams()
+	for nt in all_nts:
+		var nb := Button.new()
+		nb.text = str(nt.get("name", ""))
+		nb.focus_mode = Control.FOCUS_NONE
+		nb.custom_minimum_size = Vector2(0, 30)
+		nb.add_theme_font_size_override("font_size", 10)
+		var nn := str(nt.get("name", ""))
+		var nf := str(nt.get("flag", ""))
+		if nn == sel_nat[0]:
+			UiTheme.style_primary_button(nb, UiTheme.COL_ACCENT)
+		nb.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			sel_nat[0] = nn
+			sel_nat[1] = nf
+			for b2 in nat_btns:
+				if b2.text == nn:
+					UiTheme.style_primary_button(b2, UiTheme.COL_ACCENT)
+				else:
+					b2.remove_theme_stylebox_override("normal")
+					b2.remove_theme_color_override("font_color")
+		)
+		nat_btns.append(nb)
+		grid.add_child(nb)
+
+	var act := HBoxContainer.new()
+	act.add_theme_constant_override("separation", 10)
+	vb.add_child(act)
+	var b_save := Button.new()
+	b_save.text = "Guardar Perfil DT"
+	b_save.focus_mode = Control.FOCUS_NONE
+	b_save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.style_primary_button(b_save, UiTheme.COL_GOLD)
+	b_save.pressed.connect(func() -> void:
+		var cur := ShopDataScript.load_state()
+		var clean_n := edit_name.text.strip_edges()
+		if not clean_n.is_empty():
+			cur["manager_name"] = clean_n
+		cur["manager_nation"] = sel_nat[0]
+		cur["manager_flag"] = sel_nat[1]
+		ShopDataScript.save_state(cur)
+		AudioManager.play_sfx("confirm")
+		overlay.queue_free()
+		_rebuild_screen()
+	)
+	act.add_child(b_save)
+	var b_cancel := Button.new()
+	b_cancel.text = "Cancelar"
+	b_cancel.focus_mode = Control.FOCUS_NONE
+	b_cancel.pressed.connect(func() -> void:
+		overlay.queue_free()
+	)
+	act.add_child(b_cancel)
+
+
+func _build_tab_seleccion(parent: Control) -> void:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	parent.add_child(vb)
+
+	var cur_nt_id := _safe_nt_id()
+	if cur_nt_id.is_empty() or not GameData.clubs.has(cur_nt_id):
+		# Show confederation logos + current random invitation letter!
+		var hdr := Label.new()
+		hdr.text = "🌍 SELECCIÓN NACIONAL Y CONFEDERACIONES"
+		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(hdr, 18, UiTheme.COL_GOLD)
+		vb.add_child(hdr)
+
+		var conf_row := HBoxContainer.new()
+		conf_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		conf_row.add_theme_constant_override("separation", 16)
+		vb.add_child(conf_row)
+		for cname in ["CONMEBOL", "UEFA", "CAF", "AFC", "CONCACAF", "OFC"]:
+			var cv := VBoxContainer.new()
+			cv.alignment = BoxContainer.ALIGNMENT_CENTER
+			cv.add_child(NTDataScript.get_conf_logo(cname, 42))
+			var cl := Label.new()
+			cl.text = cname
+			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UiTheme.style_heading(cl, 9, UiTheme.COL_TEXT_MUTED)
+			cv.add_child(cl)
+			conf_row.add_child(cv)
+
+		var offer_id := _ensure_random_nt_offer()
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.11, 0.19, 0.96), Color(0.24, 0.88, 0.96), 14, 20, 16, 2))
+		vb.add_child(card)
+		var ov := VBoxContainer.new()
+		ov.alignment = BoxContainer.ALIGNMENT_CENTER
+		ov.add_theme_constant_override("separation", 10)
+		card.add_child(ov)
+		if not offer_id.is_empty() and GameData.clubs.has(offer_id):
+			var oc := GameData.get_club(offer_id)
+			var ocomp := "Copa del Mundo" if (CareerManager.season % 2) == 0 else str(oc.get("continental_comp", "Copa del Mundo"))
+			var oh := HBoxContainer.new()
+			oh.alignment = BoxContainer.ALIGNMENT_CENTER
+			oh.add_theme_constant_override("separation", 16)
+			oh.add_child(NTDataScript.get_flag_badge(oc, 68))
+			oh.add_child(NTDataScript.get_conf_logo(str(oc.get("confederation", "UEFA")), 52))
+			ov.add_child(oh)
+			var msg := Label.new()
+			msg.text = "📩 CARTA OFICIAL DE LA FEDERACIÓN DE %s\nTe invitamos a dirigir la Selección en %s (%s)." % [str(oc.get("name", "")).to_upper(), ocomp, str(oc.get("confederation", ""))]
+			msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UiTheme.style_heading(msg, 14, Color.WHITE)
+			ov.add_child(msg)
+			var btns := HBoxContainer.new()
+			btns.alignment = BoxContainer.ALIGNMENT_CENTER
+			btns.add_theme_constant_override("separation", 14)
+			ov.add_child(btns)
+			var ba := Button.new()
+			ba.text = "✓ Aceptar Invitación"
+			ba.custom_minimum_size = Vector2(180, 40)
+			UiTheme.style_primary_button(ba, UiTheme.COL_ACCENT)
+			ba.pressed.connect(func() -> void:
+				AudioManager.play_sfx("confirm")
+				_safe_accept_nt(offer_id)
+				ShopDataScript.unlock_achievement("nt_coach", self)
+				status_toast = "🌍 ¡Nombrado DT de %s!" % str(oc.get("name", ""))
+				_rebuild_screen()
+			)
+			btns.add_child(ba)
+			var bd := Button.new()
+			bd.text = "✕ Rechazar"
+			bd.custom_minimum_size = Vector2(130, 40)
+			bd.pressed.connect(func() -> void:
+				AudioManager.play_sfx("click")
+				_reject_nt_offer()
+				_rebuild_screen()
+			)
+			btns.add_child(bd)
+		else:
+			var wl := Label.new()
+			wl.text = "📭 No tienes ofertas de Selección pendientes en este momento.\nAvanza jornadas para recibir una nueva carta oficial."
+			wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UiTheme.style_heading(wl, 14, UiTheme.COL_TEXT_MUTED)
+			ov.add_child(wl)
+		return
+
+	# Active National Team Dashboard
+	var nt_c := GameData.get_club(cur_nt_id)
+	var nt_conf := str(nt_c.get("confederation", "CONMEBOL"))
+	var nt_comp := _safe_nt_comp()
+	var rival_id := _safe_nt_rival()
+	var rival_c := GameData.get_club(rival_id)
+
+	var top_p := PanelContainer.new()
+	top_p.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.11, 0.20, 0.96), UiTheme.COL_GOLD, 12, 16, 12, 2))
+	vb.add_child(top_p)
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 14)
+	top_p.add_child(th)
+	th.add_child(NTDataScript.get_flag_badge(nt_c, 64))
+	th.add_child(NTDataScript.get_conf_logo(nt_conf, 48))
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th.add_child(tv)
+	var tt := Label.new()
+	tt.text = "SELECCIÓN DE %s  (OVR %d)" % [str(nt_c.get("name", "")).to_upper(), int(nt_c.get("ovr", 82))]
+	UiTheme.style_heading(tt, 18, Color.WHITE)
+	tv.add_child(tt)
+	var ts := Label.new()
+	ts.text = "%s  •  Torneo: %s  •  Próximo rival: vs %s" % [nt_conf, nt_comp, str(rival_c.get("name", "Rival"))]
+	UiTheme.style_heading(ts, 12, UiTheme.COL_GOLD)
+	tv.add_child(ts)
+
+	var bp := Button.new()
+	bp.text = "▶ JUGAR %s" % nt_comp.to_upper()
+	bp.custom_minimum_size = Vector2(210, 44)
+	UiTheme.style_primary_button(bp, UiTheme.COL_ACCENT)
+	bp.pressed.connect(func() -> void:
+		AudioManager.play_sfx("confirm")
+		GameData.match_config = {
+			"mode": "exhibition",
+			"home_id": cur_nt_id,
+			"away_id": rival_id,
+			"weather": "soleado",
+			"duration_sec": float(GameData.user_settings.get("duration_sec", 120.0)),
+			"difficulty": str(GameData.user_settings.get("difficulty", "aficionado")),
+			"control_mode": "jugador",
+			"competition": nt_comp,
+			"drill_type": "target_shot",
+			"start_home_score": 0,
+			"start_away_score": 0,
+			"start_minute": 0,
+			"comeback_title": "",
+		}
+		get_tree().change_scene_to_file("res://scenes/match_3d.tscn")
+	)
+	th.add_child(bp)
+
+	# International Calendar & Real 16-Player Squad
+	var split := HBoxContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 12)
+	vb.add_child(split)
+
+	var cal_v := VBoxContainer.new()
+	cal_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cal_v.add_theme_constant_override("separation", 6)
+	split.add_child(cal_v)
+	var ct := Label.new()
+	ct.text = "CALENDARIO INTERNACIONAL — %s" % nt_comp.to_upper()
+	UiTheme.style_heading(ct, 13, Color(0.24, 0.88, 0.96))
+	cal_v.add_child(ct)
+	for rnd in ["Fecha 1 (Grupos)", "Fecha 2 (Grupos)", "Cuartos de Final", "Semifinal", "Gran Final"]:
+		var rp := PanelContainer.new()
+		rp.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.09, 0.15, 0.85), Color(0.24, 0.36, 0.48, 0.6), 8, 10, 6, 1))
+		cal_v.add_child(rp)
+		var rl := Label.new()
+		rl.text = "📅 %s  —  %s vs %s" % [rnd, str(nt_c.get("short", "")), str(rival_c.get("short", "RIV")) if rnd == "Fecha 1 (Grupos)" else "Por definir"]
+		rl.add_theme_font_size_override("font_size", 11)
+		rp.add_child(rl)
+
+	var sq_v := VBoxContainer.new()
+	sq_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	split.add_child(sq_v)
+	var st := Label.new()
+	st.text = "CONVOCATORIA REAL (16 JUGADORES)"
+	UiTheme.style_heading(st, 13, UiTheme.COL_GOLD)
+	sq_v.add_child(st)
+	var sq_sc := ScrollContainer.new()
+	sq_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sq_v.add_child(sq_sc)
+	var sq_list := VBoxContainer.new()
+	sq_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sq_list.add_theme_constant_override("separation", 3)
+	sq_sc.add_child(sq_list)
+	for p in NTDataScript.get_squad(cur_nt_id):
+		var pl := Label.new()
+		pl.text = "#%02d [%s] %s  —  OVR %d" % [int(p["number"]), str(p["pos"]), str(p["name"]), int(p["ovr"])]
+		UiTheme.style_mono(pl, 11, Color.WHITE if bool(p["starter"]) else UiTheme.COL_TEXT_MUTED)
+		sq_list.add_child(pl)

@@ -2037,12 +2037,16 @@ func _execute_set_piece() -> void:
 			ball.kick(Vector3(dir.x * 26.0 * pwr_mult, 5.5, dir.z * 26.0 * pwr_mult), sp_taker, 0.24, false)
 			AudioManager.play_sfx("kick_pass", 1.0, -3.0)
 	elif sp_type == "corner":
+		if sp_taker != null:
+			sp_taker.trigger_corner_kick()
 		var box_target := Vector3(attack_dir * (PITCH_HALF_X - 8.5), 0.0, sp_aim * 6.5)
 		var d := (box_target - ball.position)
 		d.y = 0
 		ball.kick(Vector3(d.normalized().x * 22.0 * pwr_mult, 8.8, d.normalized().z * 22.0 * pwr_mult), sp_taker, 0.25, false, -signf(sp_spot.z) * 6.0)
 		AudioManager.play_sfx("kick_pass", 0.95, -3.0)
 	elif sp_type == "throw_in":
+		if sp_taker != null:
+			sp_taker.trigger_throw_in()
 		var in_z := -signf(sp_spot.z)
 		var dir := Vector3(sp_aim * 0.85 + attack_dir * 0.35, 0.0, in_z).normalized()
 		ball.kick(Vector3(dir.x * 16.0 * pwr_mult, 4.2, dir.z * 16.0 * pwr_mult), sp_taker, 0.20, false)

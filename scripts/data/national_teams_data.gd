@@ -110,7 +110,42 @@ static func ensure_registered(gd: Node) -> void:
 		})
 
 
+static func get_conf_logo(conf_name: String, px_size: int = 36) -> Control:
+	var p := "res://assets/crests/conf_%s.png" % conf_name.to_upper()
+	if ResourceLoader.exists(p):
+		var tex := load(p) as Texture2D
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(px_size, px_size)
+			tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			return tr
+	var lbl := Label.new()
+	lbl.text = conf_name
+	UiTheme.style_heading(lbl, 11, Color.WHITE)
+	return lbl
+
+
 static func get_flag_badge(club: Dictionary, px_size: int = 44) -> Control:
+	var cid := str(club.get("id", ""))
+	if cid.begins_with("NT_"):
+		var crest_p := "res://assets/nt_crests/%s.png" % cid
+		if ResourceLoader.exists(crest_p):
+			var ctex := load(crest_p) as Texture2D
+			if ctex != null:
+				var ctr := TextureRect.new()
+				ctr.texture = ctex
+				ctr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ctr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ctr.custom_minimum_size = Vector2(px_size, px_size)
+				ctr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				ctr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				ctr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				return ctr
 	var fpath := str(club.get("flag", ""))
 	if not fpath.is_empty() and ResourceLoader.exists(fpath):
 		var ftex := load(fpath) as Texture2D

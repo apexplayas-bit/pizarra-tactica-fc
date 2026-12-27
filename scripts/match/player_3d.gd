@@ -39,6 +39,8 @@ var _skill_timer: float = 0.0
 var _dive_timer: float = 0.0
 var _dive_dir: float = 1.0
 var _dive_height_mode: int = 1 # 0 = low collapse, 1 = mid stretch, 2 = high top-corner parry
+var _throw_timer: float = 0.0
+var _corner_timer: float = 0.0
 var _run_phase: float = 0.0
 var _idle_phase: float = 0.0
 var _celeb_style: int = 0
@@ -1101,6 +1103,15 @@ func trigger_dive(lateral_dir: float, height_mode: int = 1) -> void:
 	_dive_timer = 0.80
 
 
+func trigger_throw_in() -> void:
+	_throw_timer = 0.56
+
+
+func trigger_corner_kick() -> void:
+	_corner_timer = 0.52
+	trigger_kick(true)
+
+
 func is_diving() -> bool:
 	return _dive_timer > 0.0
 
@@ -1222,16 +1233,40 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 	_body_pivot.position.x = lerpf(_body_pivot.position.x, 0.0, minf(1.0, delta * 14.0))
 	_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
 
-	# 5. Slide / Lunge Tackle Animation (bounded anatomical leg reach)
+	# 5a. Two-handed Overhead Throw-in Animation
+	if _throw_timer > 0.0:
+		_throw_timer = maxf(0.0, _throw_timer - delta)
+		var th_p := 1.0 - (_throw_timer / 0.56)
+		var arch := -0.35 * sin((1.0 - th_p) * PI) if th_p < 0.45 else lerpf(-0.35, 0.34, (th_p - 0.45) / 0.55)
+		var arm_x := lerpf(-2.4, -0.5, th_p)
+		_set_clean_glb_pose("walk", 0.0)
+		_body_pivot.rotation.x = arch
+		_add_bone_rot(_b_spine, Vector3(arch * 0.7, 0.0, 0.0))
+		_add_bone_rot(_b_l_arm, Vector3(arm_x, 0.0, -0.18))
+		_add_bone_rot(_b_r_arm, Vector3(arm_x, 0.0, 0.18))
+		return
+
+	# 5b. Corner Kick Lean & Whip Animation
+	if _corner_timer > 0.0:
+		_corner_timer = maxf(0.0, _corner_timer - delta)
+		var cp := sin((_corner_timer / 0.52) * PI)
+		_play_glb_anim("run", 0.08)
+		_body_pivot.rotation.z = -0.22 * cp
+		_body_pivot.rotation.x = 0.16 * cp
+		_add_bone_rot(_b_r_upleg, Vector3(0.55 * cp, 0.0, 0.0))
+		_add_bone_rot(_b_spine, Vector3(0.12 * cp, 0.25 * cp, 0.0))
+		return
+
+	# 5c. Slide / Lunge Tackle Animation (deep low horizontal barrida)
 	if _tackle_timer > 0.0:
 		_tackle_timer = maxf(0.0, _tackle_timer - delta)
 		var t_arc := sin((_tackle_timer / 0.44) * PI)
 		_set_clean_glb_pose("walk", 0.0)
-		_body_pivot.position.y = -0.32 * t_arc
-		_body_pivot.rotation.x = -0.58 * t_arc
-		_add_bone_rot(_b_r_upleg, Vector3(0.62 * t_arc, 0.0, 0.0))
-		_add_bone_rot(_b_l_upleg, Vector3(-0.22 * t_arc, 0.0, 0.0))
-		_add_bone_rot(_b_l_leg, Vector3(-0.55 * t_arc, 0.0, 0.0))
+		_body_pivot.position.y = -0.50 * t_arc
+		_body_pivot.rotation.x = -0.82 * t_arc
+		_add_bone_rot(_b_r_upleg, Vector3(0.85 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_upleg, Vector3(-0.30 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_leg, Vector3(-0.72 * t_arc, 0.0, 0.0))
 		return
 
 	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))

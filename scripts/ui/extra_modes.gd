@@ -613,9 +613,30 @@ func _build_tab_editor(parent: Control) -> void:
 
 
 func _build_tab_logros(parent: Control) -> void:
+	var shop_scr := load("res://scripts/data/shop_data.gd")
+	var st_d: Dictionary = shop_scr.load_state()
+	var unl: Dictionary = st_d.get("unlocked_ach", {})
+	var coins := int(st_d.get("coins", 0))
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	parent.add_child(outer)
+
+	var hdr := HBoxContainer.new()
+	outer.add_child(hdr)
+	var cnt_l := Label.new()
+	cnt_l.text = "🏆 LOGROS PLAYMAKER FC  —  %d / %d desbloqueados" % [unl.size(), shop_scr.ACHIEVEMENTS.size()]
+	cnt_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.style_heading(cnt_l, 15, UiTheme.COL_GOLD)
+	hdr.add_child(cnt_l)
+	var coin_l := Label.new()
+	coin_l.text = "🪙 %d Monedas" % coins
+	UiTheme.style_mono(coin_l, 14, UiTheme.COL_GOLD)
+	hdr.add_child(coin_l)
+
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(sc)
+	outer.add_child(sc)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -623,8 +644,9 @@ func _build_tab_logros(parent: Control) -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	sc.add_child(grid)
 
-	for ach in GameData.ACHIEVEMENT_DEFS:
-		var unlocked := bool(GameData.unlocked_achievements.get(str(ach["id"]), false))
+	for ach in shop_scr.ACHIEVEMENTS:
+		var aid := str(ach["id"])
+		var unlocked := bool(unl.get(aid, false)) or bool(GameData.unlocked_achievements.get(aid, false))
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_theme_stylebox_override("panel", UiTheme.make_accent_card_style(UiTheme.COL_GOLD if unlocked else UiTheme.COL_BORDER, UiTheme.COL_PANEL_LIGHT if unlocked else UiTheme.COL_PANEL, 10, 12, 10))
@@ -633,16 +655,16 @@ func _build_tab_logros(parent: Control) -> void:
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 		var tl := Label.new()
-		tl.text = "%s %s" % [str(ach["icon"]), str(ach["title"])]
-		UiTheme.style_heading(tl, 14, UiTheme.COL_GOLD if unlocked else UiTheme.COL_TEXT_MUTED)
+		tl.text = "%s %s" % ["🏆" if unlocked else "🔒", str(ach["title"])]
+		UiTheme.style_heading(tl, 13, UiTheme.COL_GOLD if unlocked else UiTheme.COL_TEXT_MUTED)
 		cv.add_child(tl)
 		var dl := Label.new()
 		dl.text = str(ach["desc"])
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.add_theme_font_size_override("font_size", 12)
+		dl.add_theme_font_size_override("font_size", 11)
 		dl.add_theme_color_override("font_color", UiTheme.COL_TEXT if unlocked else UiTheme.COL_TEXT_MUTED)
 		cv.add_child(dl)
 		var st := Label.new()
-		st.text = "DESBLOQUEADO" if unlocked else "BLOQUEADO"
-		UiTheme.style_heading(st, 11, UiTheme.COL_ACCENT if unlocked else Color(0.45, 0.5, 0.6))
+		st.text = ("✓ DESBLOQUEADO (+%d 🪙)" if unlocked else "Recompensa: +%d 🪙") % int(ach["reward"])
+		UiTheme.style_heading(st, 10, UiTheme.COL_ACCENT if unlocked else Color(0.55, 0.62, 0.72))
 		cv.add_child(st)

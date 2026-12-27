@@ -145,13 +145,14 @@ func _build_ui() -> void:
 		["jugar", "JUGAR", func() -> void: get_tree().change_scene_to_file("res://scenes/exhibition_setup.tscn")],
 		["carrera", "CARRERA", func() -> void: get_tree().change_scene_to_file("res://scenes/career_hub.tscn")],
 		["torneos", "TORNEOS", func() -> void: get_tree().change_scene_to_file("res://scenes/extra_modes.tscn")],
+		["tienda", "TIENDA", func() -> void: get_tree().change_scene_to_file("res://scenes/shop.tscn")],
 		["ajustes", "AJUSTES", func() -> void: SettingsOverlayScript.open(self, _refresh_diff_pill)],
 	]
 	for item in nav_items:
 		var nb := Button.new()
 		nb.text = str(item[1])
 		nb.focus_mode = Control.FOCUS_NONE
-		nb.custom_minimum_size = Vector2(78, 28)
+		nb.custom_minimum_size = Vector2(72, 28)
 		nb.add_theme_font_size_override("font_size", 11)
 		if _active_nav == str(item[0]):
 			UiTheme.style_primary_button(nb, Color(0.95, 0.98, 1.0))
@@ -185,7 +186,7 @@ func _build_ui() -> void:
 
 	var btn_quick := _make_photo_card(
 		"PARTIDO RÁPIDO",
-		"Salta al campo de inmediato\ncon tu equipo favorito",
+		"Salta al campo de inmediato\ncon tu equipo o selección",
 		"JUGAR YA  |  1vs1",
 		"res://assets/ui/card_quick_match.jpg",
 		Color(0.96, 0.80, 0.34),
@@ -208,7 +209,7 @@ func _build_ui() -> void:
 	)
 	left_col.add_child(btn_opts)
 
-	# RIGHT COLUMN: Tall MODO CARRERA + Split (ENTRENAMIENTO | TORNEOS)
+	# RIGHT COLUMN: Tall MODO CARRERA + Split (ENTRENAMIENTO | TORNEOS | TIENDA)
 	var right_col := VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_col.size_flags_stretch_ratio = 1.05
@@ -216,8 +217,8 @@ func _build_ui() -> void:
 	grid_h.add_child(right_col)
 
 	var car_title := "MODO CARRERA"
-	var car_sub := "Dirige a tu club hacia la gloria\no crea tu leyenda como jugador"
-	var car_badge := "MÁNAGER  |  JUGADOR"
+	var car_sub := "Dirige tu club y selección\nhacia la gloria mundial"
+	var car_badge := "MÁNAGER  |  DT"
 	if CareerManager.has_career:
 		var ac := GameData.get_club(CareerManager.club_id)
 		car_title = "CONTINUAR CARRERA"
@@ -242,22 +243,29 @@ func _build_ui() -> void:
 	var bot_row := HBoxContainer.new()
 	bot_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bot_row.size_flags_stretch_ratio = 0.92
-	bot_row.add_theme_constant_override("separation", 12)
+	bot_row.add_theme_constant_override("separation", 10)
 	right_col.add_child(bot_row)
 
-	var btn_drill := _make_compact_card("ENTRENAMIENTO", "Tiros libres y\nhabilidad 3D", "🎯", UiTheme.COL_ACCENT)
+	var btn_drill := _make_compact_card("ENTRENAR", "Retos 3D", "🎯", UiTheme.COL_ACCENT)
 	btn_drill.pressed.connect(func() -> void:
 		AudioManager.play_sfx("confirm")
 		get_tree().change_scene_to_file("res://scenes/skill_drills.tscn")
 	)
 	bot_row.add_child(btn_drill)
 
-	var btn_tourn := _make_compact_card("TORNEOS", "Copas, penales\ny remontadas", "🏆", UiTheme.COL_GOLD)
+	var btn_tourn := _make_compact_card("TORNEOS", "Extras y logros", "🏆", UiTheme.COL_GOLD)
 	btn_tourn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("confirm")
 		get_tree().change_scene_to_file("res://scenes/extra_modes.tscn")
 	)
 	bot_row.add_child(btn_tourn)
+
+	var btn_shop := _make_compact_card("TIENDA", "Balones y botas", "🛍", Color(0.24, 0.88, 0.96))
+	btn_shop.pressed.connect(func() -> void:
+		AudioManager.play_sfx("confirm")
+		get_tree().change_scene_to_file("res://scenes/shop.tscn")
+	)
+	bot_row.add_child(btn_shop)
 
 	# --- BOTTOM TICKER BAR ---
 	var foot := HBoxContainer.new()
