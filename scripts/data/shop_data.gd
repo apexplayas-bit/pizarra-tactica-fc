@@ -7,23 +7,33 @@ const SAVE_PATH := "user://playmaker_store.json"
 
 const CATALOG := [
 	# Balones 3D
-	{"id": "ball_clasico",  "cat": "balones", "name": "Balón Clásico",       "price": 0,   "desc": "Balón oficial de torneo",            "val": "clasico", "color": "#f8fafc"},
-	{"id": "ball_dorado",   "cat": "balones", "name": "Balón Pro Oro",       "price": 250, "desc": "Edición campeones en blanco y oro",  "val": "dorado",  "color": "#f5c542"},
-	{"id": "ball_neon",     "cat": "balones", "name": "Balón Neón Nocturno", "price": 320, "desc": "Alta visibilidad bajo reflectores",  "val": "neon",    "color": "#10f08f"},
-	{"id": "ball_naranja",  "cat": "balones", "name": "Balón Invierno Pro",  "price": 180, "desc": "Naranja de lluvia y nieve",          "val": "naranja", "color": "#fb7014"},
+	{"id": "ball_clasico",     "cat": "balones",  "name": "Balón Clásico",         "price": 0,   "desc": "Balón oficial de torneo",               "val": "clasico",   "color": "#f8fafc"},
+	{"id": "ball_dorado",      "cat": "balones",  "name": "Balón Pro Oro",         "price": 250, "desc": "Edición campeones en blanco y oro",     "val": "dorado",    "color": "#f5c542"},
+	{"id": "ball_neon",        "cat": "balones",  "name": "Balón Neón Nocturno",   "price": 320, "desc": "Alta visibilidad bajo reflectores",     "val": "neon",      "color": "#10f08f"},
+	{"id": "ball_naranja",     "cat": "balones",  "name": "Balón Invierno Pro",    "price": 180, "desc": "Naranja de lluvia y nieve",             "val": "naranja",   "color": "#fb7014"},
+	{"id": "ball_champions",   "cat": "balones",  "name": "Balón Estrellas UCL",   "price": 360, "desc": "Edición noche mágica de Champions",     "val": "dorado",    "color": "#1d4ed8"},
+	{"id": "ball_libertadores","cat": "balones",  "name": "Balón Gloria Eterna",   "price": 340, "desc": "Fuego dorado de CONMEBOL Libertadores", "val": "naranja",   "color": "#eab308"},
+	{"id": "ball_retro",       "cat": "balones",  "name": "Balón Retro 1970",      "price": 210, "desc": "Cuero clásico de los mundiales",        "val": "clasico",   "color": "#b45309"},
 	# Botas / Tacos
-	{"id": "boot_clasica",  "cat": "botas",   "name": "Botas Clásicas",      "price": 0,   "desc": "Tacos equilibrados de cuero",        "val": "clasica", "color": "#1f2937"},
-	{"id": "boot_neon",     "cat": "botas",   "name": "Botas Velocidad Neón","price": 220, "desc": "Diseño ligero verde eléctrico",      "val": "neon",    "color": "#14e888"},
-	{"id": "boot_oro",      "cat": "botas",   "name": "Botas Oro Campeón",   "price": 450, "desc": "Edición limitada Balón de Oro",      "val": "oro",     "color": "#f5b818"},
-	{"id": "boot_furia",    "cat": "botas",   "name": "Botas Rojo Furia",    "price": 280, "desc": "Tacos agresivos de delantero",       "val": "furia",   "color": "#ef2a35"},
+	{"id": "boot_clasica",     "cat": "botas",    "name": "Botas Clásicas",        "price": 0,   "desc": "Tacos equilibrados de cuero",           "val": "clasica",   "color": "#1f2937"},
+	{"id": "boot_neon",        "cat": "botas",    "name": "Botas Velocidad Neón",  "price": 220, "desc": "Diseño ligero verde eléctrico",         "val": "neon",      "color": "#14e888"},
+	{"id": "boot_oro",         "cat": "botas",    "name": "Botas Oro Campeón",     "price": 450, "desc": "Edición limitada Balón de Oro",         "val": "oro",       "color": "#f5b818"},
+	{"id": "boot_furia",       "cat": "botas",    "name": "Botas Rojo Furia",      "price": 280, "desc": "Tacos agresivos de delantero",          "val": "furia",     "color": "#ef2a35"},
+	{"id": "boot_galaxia",     "cat": "botas",    "name": "Botas Galaxia Azul",    "price": 300, "desc": "Acabado metálico zafiro pro",           "val": "galaxia",   "color": "#38bdf8"},
+	{"id": "boot_platino",     "cat": "botas",    "name": "Botas Platino Elite",   "price": 390, "desc": "Plateado ultraligero de final",         "val": "platino",   "color": "#cbd5e1"},
+	{"id": "boot_carbono",     "cat": "botas",    "name": "Botas Carbono Stealth", "price": 260, "desc": "Negro mate de máxima tracción",         "val": "carbono",   "color": "#0f172a"},
 	# Estadios / Canchas
-	{"id": "stad_clasico",  "cat": "estadios","name": "Césped Clásico",      "price": 0,   "desc": "Estadio principal iluminado",        "val": "clasico", "color": "#1e7a3a"},
-	{"id": "stad_esmeralda","cat": "estadios","name": "Arena Esmeralda HD",  "price": 400, "desc": "Césped vibrante con franjas pro",    "val": "esmeralda","color": "#0ea862"},
-	{"id": "stad_dorada",   "cat": "estadios","name": "Estadio Dorado Final","price": 550, "desc": "Atmósfera de gran final mundial",    "val": "dorada",  "color": "#d4a62a"},
+	{"id": "stad_clasico",     "cat": "estadios", "name": "Césped Clásico",        "price": 0,   "desc": "Estadio principal iluminado",           "val": "clasico",   "color": "#1e7a3a"},
+	{"id": "stad_esmeralda",   "cat": "estadios", "name": "Arena Esmeralda HD",    "price": 400, "desc": "Césped vibrante con franjas pro",       "val": "esmeralda", "color": "#0ea862"},
+	{"id": "stad_dorada",      "cat": "estadios", "name": "Estadio Dorado Final",  "price": 550, "desc": "Atmósfera de gran final mundial",       "val": "dorada",    "color": "#d4a62a"},
+	{"id": "stad_neon",        "cat": "estadios", "name": "Arena Nocturna Neón",   "price": 480, "desc": "Reflectores cian y ambiente eléctrico", "val": "neon",      "color": "#06b6d4"},
+	{"id": "stad_copa",        "cat": "estadios", "name": "Estadio Monumental",    "price": 520, "desc": "Tarde dorada de gran clásico",          "val": "copa",      "color": "#ca8a04"},
 	# Equipaciones Especiales
-	{"id": "kit_default",   "cat": "kits",    "name": "Uniforme Oficial",    "price": 0,   "desc": "Kit oficial del club o selección",   "val": "default", "color": "#38bdf8"},
-	{"id": "kit_leyenda",   "cat": "kits",    "name": "Edición Leyenda",     "price": 500, "desc": "Negro y oro de colección",           "val": "leyenda", "color": "#111827"},
-	{"id": "kit_campeon",   "cat": "kits",    "name": "Edición Campeón",     "price": 380, "desc": "Blanco real con detalles cian",      "val": "campeon", "color": "#e2e8f0"},
+	{"id": "kit_default",      "cat": "kits",     "name": "Uniforme Oficial",      "price": 0,   "desc": "Kit oficial del club o selección",      "val": "default",   "color": "#38bdf8"},
+	{"id": "kit_leyenda",      "cat": "kits",     "name": "Edición Leyenda",       "price": 500, "desc": "Negro y oro de colección",              "val": "leyenda",   "color": "#111827"},
+	{"id": "kit_campeon",      "cat": "kits",     "name": "Edición Campeón",       "price": 380, "desc": "Blanco real con detalles cian",         "val": "campeon",   "color": "#e2e8f0"},
+	{"id": "kit_retro_oro",    "cat": "kits",     "name": "Kit Retro Dorado",      "price": 420, "desc": "Dorado clásico con cuello negro",       "val": "retro_oro", "color": "#f59e0b"},
+	{"id": "kit_galactico",    "cat": "kits",     "name": "Kit Galáctico Cian",    "price": 460, "desc": "Azul profundo con líneas láser cian",   "val": "galactico", "color": "#0284c7"},
 ]
 
 const ACHIEVEMENTS := [

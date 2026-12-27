@@ -10,15 +10,27 @@ var _active_nav := "inicio"
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
 const ExtraLeaguesScript := preload("res://scripts/data/extra_leagues_data.gd")
+const ShopDataScript := preload("res://scripts/data/shop_data.gd")
+const SoundtrackScript := preload("res://scripts/audio/menu_soundtrack.gd")
 
 
 func _ready() -> void:
 	NTDataScript.ensure_registered(GameData)
 	ExtraLeaguesScript.ensure_registered(GameData)
 	theme = UiTheme.theme_main
-	AudioManager.set_menu_music()
+	_apply_menu_track(int(ShopDataScript.load_state().get("music_track", 0)))
 	_build_ui()
 	GameData.mark_ota_boot_success()
+
+
+func _apply_menu_track(track_idx: int) -> void:
+	var mp: AudioStreamPlayer = AudioManager.get("music_player") as AudioStreamPlayer
+	if mp != null:
+		mp.stream = SoundtrackScript.build_track(track_idx)
+		if not AudioManager.muted:
+			mp.play()
+	else:
+		AudioManager.set_menu_music()
 
 
 func _build_ui() -> void:
@@ -110,6 +122,22 @@ func _build_ui() -> void:
 	_refresh_diff_pill()
 	UiTheme.style_heading(_diff_pill_lbl, 10, UiTheme.COL_ACCENT)
 	prof_v.add_child(_diff_pill_lbl)
+
+	var btn_track := Button.new()
+	var _cur_tr := int(ShopDataScript.load_state().get("music_track", 0))
+	btn_track.text = "♪ %s" % SoundtrackScript.TRACK_NAMES[posmod(_cur_tr, SoundtrackScript.TRACK_NAMES.size())]
+	btn_track.custom_minimum_size = Vector2(138, 42)
+	btn_track.focus_mode = Control.FOCUS_NONE
+	btn_track.add_theme_font_size_override("font_size", 11)
+	btn_track.pressed.connect(func() -> void:
+		var st := ShopDataScript.load_state()
+		var next_t := (int(st.get("music_track", 0)) + 1) % SoundtrackScript.TRACK_NAMES.size()
+		st["music_track"] = next_t
+		ShopDataScript.save_state(st)
+		_apply_menu_track(next_t)
+		btn_track.text = "♪ %s" % SoundtrackScript.TRACK_NAMES[next_t]
+	)
+	top.add_child(btn_track)
 
 	_btn_mute = Button.new()
 	_btn_mute.text = "🔇" if AudioManager.muted else "🔊"

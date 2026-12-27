@@ -172,9 +172,11 @@ var _offside_receiver: Footballer3D = null
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
 const ExtraLeaguesScript := preload("res://scripts/data/extra_leagues_data.gd")
+const ShopDataScript := preload("res://scripts/data/shop_data.gd")
 
 var home_tactics: Dictionary = {}
 var away_tactics: Dictionary = {}
+var _coins_awarded := false
 
 
 func _make_match_crest(club: Dictionary, px_size: int) -> Control:
@@ -3297,7 +3299,7 @@ func _compute_tactical_anchor(p: Footballer3D, team_has_ball: bool, attack_dir: 
 			"defensiva": mentality_shift = -4.0
 
 	# Cohesive 3-line Tactical Block with per-team tactical AI identity (pressing / possession / counter / wing_play)
-	var team_tac: Dictionary = home_tactics if p.is_home else away_tactics
+	var team_tac: Dictionary = home_tactics if p.team_id == 0 else away_tactics
 	var tac_line := float(team_tac.get("line_height", 0.0))
 	var tac_width := float(team_tac.get("width_mult", 1.0))
 	var own_goal_x := -attack_dir * PITCH_HALF_X
@@ -4523,6 +4525,27 @@ func _populate_fulltime_modal() -> void:
 		mvp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		UiTheme.style_heading(mvp_lbl, 15, UiTheme.COL_GOLD)
 		vb.add_child(mvp_lbl)
+
+		var earned_coins := 10 if home_score > away_score else (5 if home_score == away_score else 3)
+		var res_word := "VICTORIA" if home_score > away_score else ("EMPATE" if home_score == away_score else "DERROTA")
+		var new_total := int(ShopDataScript.load_state().get("coins", 0))
+		if not _coins_awarded:
+			_coins_awarded = true
+			new_total = ShopDataScript.add_coins(earned_coins)
+			ShopDataScript.unlock_achievement("first_match")
+			if home_score > away_score and away_score == 0:
+				ShopDataScript.unlock_achievement("clean_sheet")
+			if home_score >= 3:
+				ShopDataScript.unlock_achievement("hat_trick")
+		var coin_box := PanelContainer.new()
+		coin_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		coin_box.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.14, 0.11, 0.03, 0.96), UiTheme.COL_GOLD, 10, 16, 6, 2))
+		vb.add_child(coin_box)
+		var coin_lbl := Label.new()
+		coin_lbl.text = "🪙 +%d MONEDAS (%s)  •  Saldo Tienda: %d" % [earned_coins, res_word, new_total]
+		coin_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(coin_lbl, 14, UiTheme.COL_GOLD)
+		coin_box.add_child(coin_lbl)
 
 	var btn_cont := Button.new()
 	btn_cont.text = "Volver a Carrera DT" if mode == "career" else ("Volver a Modos Extra" if mode in ["penalties", "comeback", "tournament"] else "Continuar")
