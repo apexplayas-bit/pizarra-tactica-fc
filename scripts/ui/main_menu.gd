@@ -9,10 +9,12 @@ var _active_nav := "inicio"
 
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+const ExtraLeaguesScript := preload("res://scripts/data/extra_leagues_data.gd")
 
 
 func _ready() -> void:
 	NTDataScript.ensure_registered(GameData)
+	ExtraLeaguesScript.ensure_registered(GameData)
 	theme = UiTheme.theme_main
 	AudioManager.set_menu_music()
 	_build_ui()

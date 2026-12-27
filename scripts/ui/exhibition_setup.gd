@@ -30,10 +30,12 @@ const COL_GOLD := Color(0.96, 0.80, 0.34)
 
 
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+const ExtraLeaguesScript := preload("res://scripts/data/extra_leagues_data.gd")
 
 
 func _ready() -> void:
 	NTDataScript.ensure_registered(GameData)
+	ExtraLeaguesScript.ensure_registered(GameData)
 	theme = UiTheme.theme_main
 	difficulty_key = str(GameData.user_settings.get("difficulty", "aficionado"))
 	duration_sec = float(GameData.user_settings.get("duration_sec", 120.0))

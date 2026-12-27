@@ -16,6 +16,7 @@ var neg_offer_val := 0.0
 
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+const ExtraLeaguesScript := preload("res://scripts/data/extra_leagues_data.gd")
 const ShopDataScript := preload("res://scripts/data/shop_data.gd")
 const NT_STATE_PATH := "user://nt_career_state.json"
 
@@ -26,6 +27,7 @@ var _rejected_nt_key := ""
 
 func _ready() -> void:
 	NTDataScript.ensure_registered(GameData)
+	ExtraLeaguesScript.ensure_registered(GameData)
 	_load_local_nt_state()
 	theme = UiTheme.theme_main
 	AudioManager.set_menu_music()
@@ -526,7 +528,7 @@ func _build_tab_inicio(parent: Control) -> void:
 	mc_hdr.add_child(c_lbl)
 	var logo_p := _local_comp_logo_path(comp_str, lid_str)
 	if not logo_p.is_empty():
-		mc_hdr.add_child(_local_make_comp_logo(logo_p, 28))
+		mc_hdr.add_child(_local_make_comp_logo(logo_p, 44))
 
 	# Crests VS Row
 	var vs_row := HBoxContainer.new()
@@ -1703,7 +1705,7 @@ func _open_national_callup_modal() -> void:
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 
-		cv.add_child(UiTheme.create_club_badge(nt, 44))
+		cv.add_child(NTDataScript.get_flag_badge(nt, 56))
 		var nm := Label.new()
 		nm.text = str(nt.get("name", ""))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1838,7 +1840,7 @@ func _build_knockout_view(sv: VBoxContainer, comp_title: String, logo_path: Stri
 	hh.add_theme_constant_override("separation", 12)
 	hdr_p.add_child(hh)
 	if not logo_path.is_empty():
-		hh.add_child(_local_make_comp_logo(logo_path, 40))
+		hh.add_child(_local_make_comp_logo(logo_path, 52))
 	var hv := VBoxContainer.new()
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(hv)

@@ -171,6 +171,16 @@ var _offside_receiver: Footballer3D = null
 
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
 const NTDataScript := preload("res://scripts/data/national_teams_data.gd")
+const ExtraLeaguesScript := preload("res://scripts/data/extra_leagues_data.gd")
+
+var home_tactics: Dictionary = {}
+var away_tactics: Dictionary = {}
+
+
+func _make_match_crest(club: Dictionary, px_size: int) -> Control:
+	if str(club.get("id", "")).begins_with("NT_"):
+		return NTDataScript.get_flag_badge(club, px_size)
+	return UiTheme.create_club_badge(club, px_size)
 
 
 func _get_squad_safe(cid: String) -> Array[Dictionary]:
@@ -178,6 +188,8 @@ func _get_squad_safe(cid: String) -> Array[Dictionary]:
 		var nt_sq := NTDataScript.get_squad(cid)
 		if not nt_sq.is_empty():
 			return nt_sq
+	if ExtraLeaguesScript.is_extra_club(cid):
+		return ExtraLeaguesScript.build_squad(GameData.get_club(cid))
 	return GameData.generate_squad_for_club(cid)
 
 
@@ -195,6 +207,11 @@ func _sync_touch_visibility_for_gamepad(_dev := -1, _connected := false) -> void
 
 func _ready() -> void:
 	NTDataScript.ensure_registered(GameData)
+	ExtraLeaguesScript.ensure_registered(GameData)
+	var _h_id := str(GameData.match_config.get("home_id", "IT_00"))
+	var _a_id := str(GameData.match_config.get("away_id", "ES_00"))
+	home_tactics = ExtraLeaguesScript.get_club_tactics(_h_id, int(GameData.get_club(_h_id).get("ovr", 76)))
+	away_tactics = ExtraLeaguesScript.get_club_tactics(_a_id, int(GameData.get_club(_a_id).get("ovr", 76)))
 	if not Input.joy_connection_changed.is_connected(_sync_touch_visibility_for_gamepad):
 		Input.joy_connection_changed.connect(_sync_touch_visibility_for_gamepad)
 	mode = str(GameData.match_config.get("mode", "exhibition"))
@@ -3279,16 +3296,19 @@ func _compute_tactical_anchor(p: Footballer3D, team_has_ball: bool, attack_dir: 
 			"ultra_defensiva": mentality_shift = -7.0
 			"defensiva": mentality_shift = -4.0
 
-	# Cohesive 3-line Tactical Block: keep defensive line pushed UP out of the 6-yard box!
+	# Cohesive 3-line Tactical Block with per-team tactical AI identity (pressing / possession / counter / wing_play)
+	var team_tac: Dictionary = home_tactics if p.is_home else away_tactics
+	var tac_line := float(team_tac.get("line_height", 0.0))
+	var tac_width := float(team_tac.get("width_mult", 1.0))
 	var own_goal_x := -attack_dir * PITCH_HALF_X
-	var def_line_dist := 24.0 if team_has_ball else 16.5
+	var def_line_dist := (24.0 if team_has_ball else 16.5) + tac_line * 0.65
 	if ball_own_half and not team_has_ball:
-		def_line_dist = clampf(12.5 + absf(ball.position.x - own_goal_x) * 0.25, 11.5, 22.0)
+		def_line_dist = clampf(12.5 + tac_line * 0.45 + absf(ball.position.x - own_goal_x) * 0.25, 10.5, 25.0)
 	var def_line_x := clampf(own_goal_x + attack_dir * (def_line_dist + mentality_shift * 0.65), -PITCH_HALF_X + 11.5, PITCH_HALF_X - 11.5)
 
 	var tx := p.home_pos.x
 	var width_factor := 0.38 if (p.tactical_role in ["LW", "RW", "LM", "RM", "LB", "RB"]) else 0.56
-	var tz := clampf(p.home_pos.z + ball_z_norm * 9.5 * width_factor, -PITCH_HALF_Z + 2.4, PITCH_HALF_Z - 2.4)
+	var tz := clampf(p.home_pos.z * tac_width + ball_z_norm * 9.5 * width_factor, -PITCH_HALF_Z + 2.4, PITCH_HALF_Z - 2.4)
 
 	if p.tactical_role in ["CB", "LB", "RB"]:
 		# Compact backline! Never clump inside the goal area.
@@ -3790,7 +3810,7 @@ func _build_hud() -> void:
 		h_strip.color = Color(home_club.get("primary", "#1f6feb"))
 		sb_row.add_child(h_strip)
 
-		sb_row.add_child(UiTheme.create_club_badge(home_club, 34))
+		sb_row.add_child(_make_match_crest(home_club, 42))
 		var lh := Label.new()
 		lh.text = str(home_club["short"])
 		UiTheme.style_heading(lh, 18, Color.WHITE)
@@ -3821,7 +3841,7 @@ func _build_hud() -> void:
 		la.text = str(away_club["short"])
 		UiTheme.style_heading(la, 18, Color.WHITE)
 		sb_row.add_child(la)
-		sb_row.add_child(UiTheme.create_club_badge(away_club, 34))
+		sb_row.add_child(_make_match_crest(away_club, 42))
 
 		var a_strip := ColorRect.new()
 		a_strip.custom_minimum_size = Vector2(5, 32)
@@ -4130,7 +4150,7 @@ func _populate_pre_match_modal() -> void:
 	vs_row.add_theme_constant_override("separation", 22)
 	vb.add_child(vs_row)
 
-	vs_row.add_child(UiTheme.create_club_badge(home_club, 74))
+	vs_row.add_child(_make_match_crest(home_club, 84))
 	var h_col := VBoxContainer.new()
 	vs_row.add_child(h_col)
 	var hn := Label.new()
@@ -4138,7 +4158,7 @@ func _populate_pre_match_modal() -> void:
 	UiTheme.style_heading(hn, 20, Color.WHITE)
 	h_col.add_child(hn)
 	var hf := Label.new()
-	hf.text = "OVR %d  •  %s" % [int(home_club["ovr"]), CareerManager.formation if mode == "career" else "4-3-3"]
+	hf.text = "OVR %d  •  %s • %s" % [int(home_club["ovr"]), str(home_tactics.get("formation", "4-3-3")), str(home_tactics.get("style", "balanced")).capitalize()]
 	hf.add_theme_color_override("font_color", UiTheme.COL_GOLD)
 	h_col.add_child(hf)
 
@@ -4155,11 +4175,11 @@ func _populate_pre_match_modal() -> void:
 	UiTheme.style_heading(an, 20, Color.WHITE)
 	a_col.add_child(an)
 	var af := Label.new()
-	af.text = "OVR %d" % int(away_club["ovr"])
+	af.text = "OVR %d  •  %s • %s" % [int(away_club["ovr"]), str(away_tactics.get("formation", "4-3-3")), str(away_tactics.get("style", "balanced")).capitalize()]
 	af.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	af.add_theme_color_override("font_color", UiTheme.COL_INFO)
 	a_col.add_child(af)
-	vs_row.add_child(UiTheme.create_club_badge(away_club, 74))
+	vs_row.add_child(_make_match_crest(away_club, 84))
 
 	var meta := Label.new()
 	meta.text = "Estadio: %s  •  Clima: %s  •  IA: %s" % [
@@ -4431,12 +4451,12 @@ func _add_match_stats_block(vb: VBoxContainer) -> void:
 	score_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	score_row.add_theme_constant_override("separation", 18)
 	vb.add_child(score_row)
-	score_row.add_child(UiTheme.create_club_badge(home_club, 54))
+	score_row.add_child(_make_match_crest(home_club, 64))
 	var sc_lbl := Label.new()
 	sc_lbl.text = "%s  %d - %d  %s" % [str(home_club["short"]), home_score, away_score, str(away_club["short"])]
 	UiTheme.style_mono(sc_lbl, 28, Color.WHITE)
 	score_row.add_child(sc_lbl)
-	score_row.add_child(UiTheme.create_club_badge(away_club, 54))
+	score_row.add_child(_make_match_crest(away_club, 64))
 
 	var tot_p := maxf(0.1, home_poss_time + away_poss_time)
 	var h_pct := int(round((home_poss_time / tot_p) * 100.0))
