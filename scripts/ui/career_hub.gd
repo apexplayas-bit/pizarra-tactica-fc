@@ -361,11 +361,26 @@ func _build_tab_inicio(parent: Control) -> void:
 		var opp := GameData.get_club(str(fx["opponent_id"]))
 		var my_c := GameData.get_club(CareerManager.club_id)
 
+		var comp_str := str(fx["comp"])
+		var lid_str := str(my_c.get("league_id", ""))
+		var comp_hdr := HBoxContainer.new()
+		comp_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+		comp_hdr.add_theme_constant_override("separation", 10)
+		left_v.add_child(comp_hdr)
+
+		var logo_p := UiTheme.get_competition_logo_path(comp_str, lid_str)
+		if not logo_p.is_empty():
+			comp_hdr.add_child(UiTheme.create_comp_logo(logo_p, 40, true))
+
 		var clbl := Label.new()
-		clbl.text = "PRÓXIMO PARTIDO — %s" % str(fx["comp"]).to_upper()
+		clbl.text = "PRÓXIMO PARTIDO\n%s" % comp_str.to_upper()
 		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.style_heading(clbl, 16, UiTheme.COL_GOLD)
-		left_v.add_child(clbl)
+		UiTheme.style_heading(clbl, 15, UiTheme.COL_GOLD)
+		comp_hdr.add_child(clbl)
+
+		var tr_p := UiTheme.get_trophy_path(comp_str, lid_str)
+		if not tr_p.is_empty():
+			comp_hdr.add_child(UiTheme.create_comp_logo(tr_p, 40, false))
 
 		var vs_row := HBoxContainer.new()
 		vs_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -716,23 +731,95 @@ func _build_tab_fichajes(parent: Control) -> void:
 		)
 		rh.add_child(b_neg)
 
-		# Expanded Negotiation Drawer (Offer / Counteroffer / Release Clause / Loan)
+		# Expanded FC 27-style Interactive Negotiation Room
 		if pid == neg_player_id:
-			var nh := HBoxContainer.new()
-			nh.add_theme_constant_override("separation", 8)
-			rv.add_child(nh)
+			var neg_card := PanelContainer.new()
+			neg_card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.04, 0.08, 0.14, 0.96), UiTheme.COL_ACCENT, 10, 14, 12, 1))
+			rv.add_child(neg_card)
+			var nvb := VBoxContainer.new()
+			nvb.add_theme_constant_override("separation", 8)
+			neg_card.add_child(nvb)
 
-			var b_minus := Button.new()
-			b_minus.text = "-$0.5M"
-			b_minus.pressed.connect(func() -> void:
-				neg_offer_val = maxf(0.5, snappedf(neg_offer_val - 0.5, 0.1))
-				_rebuild_screen()
-			)
-			nh.add_child(b_minus)
+			var ratio := clampf(neg_offer_val / maxf(0.1, asking), 0.0, 1.5)
+			var chance_pct := int(clampf((ratio - 0.72) / 0.30 * 100.0, 5.0, 99.0))
+			var mood_txt := "MOLESTOS" if ratio < 0.80 else ("EXIGENTES" if ratio < 0.92 else ("ABIERTOS" if ratio < 1.02 else "TRATO CASI HECHO"))
+			var mood_col := UiTheme.COL_DANGER if ratio < 0.80 else (UiTheme.COL_GOLD if ratio < 0.92 else UiTheme.COL_ACCENT)
+
+			var top_n := HBoxContainer.new()
+			top_n.add_theme_constant_override("separation", 10)
+			nvb.add_child(top_n)
+			var nt := Label.new()
+			nt.text = "🤝 SALA DE NEGOCIACIÓN — %s" % str(p.get("from_club_name", "Club")).to_upper()
+			nt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			UiTheme.style_heading(nt, 13, UiTheme.COL_INFO)
+			top_n.add_child(nt)
+
+			var m_lbl := Label.new()
+			m_lbl.text = "%s  •  Prob: %d%%" % [mood_txt, chance_pct]
+			UiTheme.style_mono(m_lbl, 12, mood_col)
+			top_n.add_child(m_lbl)
+
+			var prob_pb := ProgressBar.new()
+			prob_pb.min_value = 0.0
+			prob_pb.max_value = 100.0
+			prob_pb.value = float(chance_pct)
+			prob_pb.show_percentage = false
+			prob_pb.custom_minimum_size = Vector2(0, 8)
+			prob_pb.modulate = mood_col
+			nvb.add_child(prob_pb)
+
+			var sl_row := HBoxContainer.new()
+			sl_row.add_theme_constant_override("separation", 10)
+			nvb.add_child(sl_row)
+			var sl_lbl := Label.new()
+			sl_lbl.text = "Oferta:"
+			sl_row.add_child(sl_lbl)
+			var offer_sl := HSlider.new()
+			offer_sl.min_value = maxf(0.5, snappedf(asking * 0.65, 0.5))
+			offer_sl.max_value = maxf(offer_sl.min_value + 1.0, snappedf(asking * 1.35, 0.5))
+			offer_sl.step = 0.5
+			offer_sl.value = clampf(neg_offer_val, offer_sl.min_value, offer_sl.max_value)
+			offer_sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sl_row.add_child(offer_sl)
+
+			var offer_val_lbl := Label.new()
+			offer_val_lbl.text = "$%.1fM" % neg_offer_val
+			offer_val_lbl.custom_minimum_size = Vector2(68, 0)
+			UiTheme.style_mono(offer_val_lbl, 14, UiTheme.COL_GOLD)
+			sl_row.add_child(offer_val_lbl)
 
 			var b_offer := Button.new()
-			b_offer.text = "Ofertar $%.1fM" % neg_offer_val
+			b_offer.text = "Enviar Oferta ($%.1fM)" % neg_offer_val
 			UiTheme.style_primary_button(b_offer, UiTheme.COL_ACCENT)
+
+			offer_sl.value_changed.connect(func(v: float) -> void:
+				neg_offer_val = snappedf(v, 0.1)
+				var r2 := clampf(neg_offer_val / maxf(0.1, asking), 0.0, 1.5)
+				var cp2 := int(clampf((r2 - 0.72) / 0.30 * 100.0, 5.0, 99.0))
+				var mt2 := "MOLESTOS" if r2 < 0.80 else ("EXIGENTES" if r2 < 0.92 else ("ABIERTOS" if r2 < 1.02 else "TRATO CASI HECHO"))
+				var mc2 := UiTheme.COL_DANGER if r2 < 0.80 else (UiTheme.COL_GOLD if r2 < 0.92 else UiTheme.COL_ACCENT)
+				offer_val_lbl.text = "$%.1fM" % neg_offer_val
+				b_offer.text = "Enviar Oferta ($%.1fM)" % neg_offer_val
+				m_lbl.text = "%s  •  Prob: %d%%" % [mt2, cp2]
+				m_lbl.add_theme_color_override("font_color", mc2)
+				prob_pb.value = float(cp2)
+				prob_pb.modulate = mc2
+			)
+
+			var nh := HBoxContainer.new()
+			nh.add_theme_constant_override("separation", 8)
+			nvb.add_child(nh)
+
+			for preset in [["-10%", asking * 0.90], ["Pide", asking], ["+5%", asking * 1.05]]:
+				var bp := Button.new()
+				bp.text = str(preset[0])
+				var pv := snappedf(float(preset[1]), 0.1)
+				bp.pressed.connect(func() -> void:
+					offer_sl.value = pv
+				)
+				nh.add_child(bp)
+
+			b_offer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_offer.pressed.connect(func() -> void:
 				var r := CareerManager.negotiate_transfer(pid, neg_offer_val, "offer")
 				status_toast = str(r["msg"])
@@ -742,14 +829,6 @@ func _build_tab_fichajes(parent: Control) -> void:
 				_rebuild_screen()
 			)
 			nh.add_child(b_offer)
-
-			var b_plus := Button.new()
-			b_plus.text = "+$0.5M"
-			b_plus.pressed.connect(func() -> void:
-				neg_offer_val = snappedf(neg_offer_val + 0.5, 0.1)
-				_rebuild_screen()
-			)
-			nh.add_child(b_plus)
 
 			var b_cl := Button.new()
 			b_cl.text = "Cláusula ($%.1fM)" % clause

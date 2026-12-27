@@ -3,7 +3,7 @@ extends Node3D
 ## 3D Football with rolling physics, Magnus curve spin (finesse/free kicks), gravity,
 ## bounce, grounded contact shadow, snow high-vis ball variant, and set-piece boundary detection.
 
-const RADIUS := 0.34
+const RADIUS := 0.21
 const GRAVITY := 25.0
 
 var velocity: Vector3 = Vector3.ZERO

@@ -413,6 +413,74 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 	update_rad.call()
 	rad_row.add_child(btn_rad)
 
+	# Touch Controls Customization Card (size, opacity, vertical offset)
+	var tc_card := PanelContainer.new()
+	tc_card.add_theme_stylebox_override("panel", make_panel_style(Color(0.05, 0.10, 0.15, 0.94), COL_ACCENT, 10, 14, 12, 1, false))
+	vb.add_child(tc_card)
+
+	var tc_vb := VBoxContainer.new()
+	tc_vb.add_theme_constant_override("separation", 8)
+	tc_card.add_child(tc_vb)
+
+	var tc_head := HBoxContainer.new()
+	tc_vb.add_child(tc_head)
+	var tc_title := Label.new()
+	tc_title.text = "🎮 CONTROLES TÁCTILES (PERSONALIZAR)"
+	tc_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	style_heading(tc_title, 15, COL_ACCENT)
+	tc_head.add_child(tc_title)
+
+	var btn_tc_reset := Button.new()
+	btn_tc_reset.text = "Restablecer"
+	btn_tc_reset.custom_minimum_size = Vector2(105, 30)
+	tc_head.add_child(btn_tc_reset)
+
+	var tc_specs := [
+		["Tamaño de Botones", "touch_scale", 0.72, 1.32, 0.04, func(v: float) -> String: return "%d%%" % int(round(v * 100.0))],
+		["Opacidad", "touch_opacity", 0.35, 1.0, 0.05, func(v: float) -> String: return "%d%%" % int(round(v * 100.0))],
+		["Altura Vertical", "touch_offset_y", 0.0, 60.0, 2.0, func(v: float) -> String: return "+%dpx" % int(round(v))],
+	]
+	var tc_sliders: Array[HSlider] = []
+	for sp in tc_specs:
+		var th := HBoxContainer.new()
+		th.add_theme_constant_override("separation", 10)
+		tc_vb.add_child(th)
+		var tl := Label.new()
+		tl.text = str(sp[0])
+		tl.custom_minimum_size = Vector2(180, 0)
+		th.add_child(tl)
+		var sl := HSlider.new()
+		sl.min_value = float(sp[2])
+		sl.max_value = float(sp[3])
+		sl.step = float(sp[4])
+		sl.value = float(GameData.user_settings.get(str(sp[1]), 1.0 if sp[1] == "touch_scale" else (0.85 if sp[1] == "touch_opacity" else 0.0)))
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		th.add_child(sl)
+		tc_sliders.append(sl)
+		var fmt: Callable = sp[5]
+		var vl := Label.new()
+		vl.text = str(fmt.call(sl.value))
+		vl.custom_minimum_size = Vector2(56, 0)
+		style_mono(vl, 13, COL_GOLD)
+		th.add_child(vl)
+		var k_tc := str(sp[1])
+		sl.value_changed.connect(func(val: float) -> void:
+			vl.text = str(fmt.call(val))
+			GameData.user_settings[k_tc] = val
+			GameData.save_settings()
+		)
+
+	btn_tc_reset.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		GameData.user_settings["touch_scale"] = 1.0
+		GameData.user_settings["touch_opacity"] = 0.85
+		GameData.user_settings["touch_offset_y"] = 0.0
+		GameData.save_settings()
+		tc_sliders[0].value = 1.0
+		tc_sliders[1].value = 0.85
+		tc_sliders[2].value = 0.0
+	)
+
 	# GitHub Releases Hybrid OTA Update Section (.pck live in-app + .apk fallback)
 	var upd_card := PanelContainer.new()
 	upd_card.add_theme_stylebox_override("panel", make_panel_style(Color(0.05, 0.09, 0.16, 0.95), COL_INFO, 10, 14, 12, 1, false))
@@ -734,6 +802,77 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 
 
 var _club_crest_cache: Dictionary = {}
+
+
+func get_competition_logo_path(comp_name: String, league_id := "") -> String:
+	var low := comp_name.to_lower()
+	if low.find("champions league") != -1:
+		return "res://assets/crests/intl_ucl.png"
+	if low.find("europa league") != -1:
+		return "res://assets/crests/intl_uel.png"
+	if low.find("libertadores") != -1:
+		return "res://assets/crests/intl_lib.png"
+	if low.find("sudamericana") != -1:
+		return "res://assets/crests/intl_sud.png"
+	if low.find("concacaf") != -1:
+		return "res://assets/crests/intl_ccc.png"
+	if low.find("mundial") != -1:
+		return "res://assets/crests/intl_cwc.png"
+	if low.find("copa") != -1 or low.find("cup") != -1 or low.find("pokal") != -1 or low.find("coupe") != -1:
+		if not league_id.is_empty():
+			var cp := "res://assets/crests/cup_%s.png" % league_id
+			if ResourceLoader.exists(cp):
+				return cp
+	if not league_id.is_empty():
+		var lp := "res://assets/crests/league_%s.png" % league_id
+		if ResourceLoader.exists(lp):
+			return lp
+	return ""
+
+
+func get_trophy_path(comp_name: String, league_id := "") -> String:
+	var low := comp_name.to_lower()
+	if low.find("champions league") != -1:
+		return "res://assets/trophies/intl_ucl.png"
+	if low.find("europa league") != -1:
+		return "res://assets/trophies/intl_uel.png"
+	if low.find("libertadores") != -1:
+		return "res://assets/trophies/intl_lib.png"
+	if low.find("sudamericana") != -1:
+		return "res://assets/trophies/intl_sud.png"
+	if low.find("concacaf") != -1:
+		return "res://assets/trophies/intl_ccc.png"
+	if low.find("mundial") != -1:
+		return "res://assets/trophies/intl_cwc.png"
+	if low.find("copa") != -1 or low.find("cup") != -1 or low.find("pokal") != -1 or low.find("coupe") != -1:
+		if not league_id.is_empty():
+			var cp := "res://assets/trophies/cup_%s.png" % league_id
+			if ResourceLoader.exists(cp):
+				return cp
+	if not league_id.is_empty():
+		var lp := "res://assets/trophies/league_%s.png" % league_id
+		if ResourceLoader.exists(lp):
+			return lp
+	return ""
+
+
+func create_comp_logo(res_path: String, px_size := 42, light_backing := true) -> Control:
+	var holder := PanelContainer.new()
+	holder.custom_minimum_size = Vector2(px_size, px_size)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if light_backing:
+		holder.add_theme_stylebox_override("panel", make_panel_style(Color(0.95, 0.97, 1.0, 0.94), Color(0.75, 0.84, 0.95, 0.45), 10, 4, 4, 1))
+	else:
+		holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(px_size - 8, px_size - 8)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not res_path.is_empty() and ResourceLoader.exists(res_path):
+		tr.texture = load(res_path) as Texture2D
+	holder.add_child(tr)
+	return holder
 
 
 func create_club_badge(club: Dictionary, px_size := 44) -> Control:

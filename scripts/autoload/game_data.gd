@@ -129,7 +129,7 @@ const TACTICS := {
 	"presion": {"label": "Presión Alta", "atk": 2, "def": 1},
 }
 
-const APP_VERSION := "1.0.2"
+const APP_VERSION := "1.0.3"
 const DEFAULT_UPDATE_REPO := "apexplayas-bit/pizarra-tactica-fc"
 const OTA_DIR := "user://ota"
 const OTA_PCK_PATH := "user://ota/patch.pck"
@@ -150,6 +150,9 @@ var user_settings: Dictionary = {
 	"show_radar": true,
 	"camera_mode": "tv_clasica",
 	"update_repo": DEFAULT_UPDATE_REPO,
+	"touch_scale": 1.0,
+	"touch_opacity": 0.85,
+	"touch_offset_y": 0.0,
 	"custom_club": {
 		"name": "Atlético Pizarra FC",
 		"short": "APZ",

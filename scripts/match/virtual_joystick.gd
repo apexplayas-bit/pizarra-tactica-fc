@@ -19,15 +19,25 @@ var _center_initialized: bool = false
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(250, 220) if UiTheme.is_touch else Vector2(196, 186)
+	apply_touch_prefs()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
 	resized.connect(_on_resized)
 	_on_resized()
 
 
+func apply_touch_prefs() -> void:
+	var sc := clampf(float(GameData.user_settings.get("touch_scale", 1.0)), 0.72, 1.35)
+	_base_radius = 64.0 * sc
+	_knob_radius = 25.0 * sc
+	custom_minimum_size = (Vector2(250, 220) if UiTheme.is_touch else Vector2(196, 186)) * clampf(sc, 0.80, 1.25)
+	modulate.a = clampf(float(GameData.user_settings.get("touch_opacity", 0.85)), 0.35, 1.0)
+	_on_resized()
+
+
 func _on_resized() -> void:
-	_rest_center = Vector2(size.x * 0.44, size.y * 0.56)
+	var y_off := clampf(float(GameData.user_settings.get("touch_offset_y", 0.0)), 0.0, 60.0)
+	_rest_center = Vector2(size.x * 0.44, size.y * 0.56 - y_off * 0.4)
 	if not _center_initialized or not is_active:
 		_base_center = _rest_center
 		_center_initialized = true

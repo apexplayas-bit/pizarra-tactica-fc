@@ -2675,6 +2675,53 @@ func _execute_through_pass(charge_ratio: float) -> void:
 		_show_commentary(msg % controlled_player.player_name)
 
 
+func _execute_cross() -> void:
+	if state != "playing" or controlled_player == null:
+		return
+	if ball.owner_player != controlled_player:
+		# Defense: high clearance away from goal!
+		if ball.position.distance_to(controlled_player.position) < 2.8:
+			var clear_dir := Vector3(1.0, 0.0, signf(ball.position.z) * 0.32).normalized()
+			ball.kick(Vector3(clear_dir.x * 26.0, 9.2, clear_dir.z * 26.0), controlled_player, 0.25, true, 0.0, false)
+			AudioManager.play_sfx("kick_shot", 1.0, -3.0)
+			_show_commentary("¡Despeje alto de %s!" % controlled_player.player_name)
+		return
+	var p := controlled_player
+	var attack_dir := 1.0
+	var target_pos := Vector3(PITCH_HALF_X - 9.5, 0.0, 0.0)
+	var best_mate: Footballer3D = null
+	var best_score := -999.0
+	for m in home_players:
+		if m == p or m.is_goalkeeper or m.is_sent_off:
+			continue
+		var d := p.position.distance_to(m.position)
+		if d < 5.0 or d > 42.0:
+			continue
+		var sc := (m.position.x - p.position.x) * 1.1
+		if m.tactical_role in ["ST", "CAM", "RW", "LW"] and m.position.x > 16.0:
+			sc += 18.0
+		if sc > best_score:
+			best_score = sc
+			best_mate = m
+	if best_mate != null:
+		target_pos = best_mate.position + best_mate.velocity * 0.45
+	elif p.position.x < 10.0:
+		var aim := _get_input_aim_dir(Vector3(attack_dir, 0, 0))
+		target_pos = p.position + aim * 24.0
+	var to_t := target_pos - ball.position
+	to_t.y = 0.0
+	var dist := clampf(to_t.length(), 8.0, 40.0)
+	var dir := to_t.normalized() if to_t.length() > 0.2 else Vector3(attack_dir, 0.0, 0.0)
+	var speed := clampf(13.5 + dist * 0.44, 15.0, 29.0)
+	var loft_y := clampf(6.8 + dist * 0.14, 7.2, 12.2)
+	var spin := -signf(p.position.z) * 2.8 if absf(p.position.z) > 6.0 else 0.0
+	ball.kick(Vector3(dir.x * speed, loft_y, dir.z * speed), p, 0.28, false, spin, true)
+	home_passes += 1
+	AudioManager.play_sfx("kick_shot", 1.16, -4.0)
+	_haptic(28)
+	_show_commentary("¡Centro al área de %s!" % p.player_name)
+
+
 func _execute_shoot(charge_ratio: float) -> void:
 	var aim_dir := _get_input_aim_dir(controlled_player.facing_dir)
 	var aim_z := clampf(aim_dir.z * (GOAL_HALF_Z - 0.45), -GOAL_HALF_Z + 0.55, GOAL_HALF_Z - 0.55)
@@ -3093,14 +3140,18 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 			p.is_sprinting = p.stamina > 0.25
 
 	var sep := Vector3.ZERO
-	for mate in team_list:
-		if mate == p or mate.is_goalkeeper or mate.is_sent_off:
+	for other in players:
+		if other == p or other.is_goalkeeper or other.is_sent_off:
 			continue
-		var away_v := p.position - mate.position
+		var away_v := p.position - other.position
 		away_v.y = 0
 		var d := away_v.length()
-		if d > 0.01 and d < 4.2:
-			sep += away_v.normalized() * ((4.2 - d) * 1.45)
+		if other.team_id == p.team_id:
+			if d > 0.01 and d < 4.5:
+				sep += away_v.normalized() * ((4.5 - d) * 1.45)
+		else:
+			if d > 0.01 and d < 1.35:
+				sep += away_v.normalized() * ((1.35 - d) * 3.8)
 
 	var desired_dir := (target_pos - p.position)
 	desired_dir.y = 0
@@ -3126,51 +3177,74 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 func _compute_tactical_anchor(p: Footballer3D, team_has_ball: bool, attack_dir: float) -> Vector3:
 	var ball_x_norm := clampf(ball.position.x / PITCH_HALF_X, -1.0, 1.0)
 	var ball_z_norm := clampf(ball.position.z / PITCH_HALF_Z, -1.0, 1.0)
+	var ball_own_half := (ball.position.x * attack_dir < 0.0)
 
 	var mentality_shift := 0.0
 	if p.team_id == 0:
 		match live_tactic:
-			"ataque_total": mentality_shift = 8.0
-			"ofensiva": mentality_shift = 5.0
-			"ultra_defensiva": mentality_shift = -8.5
-			"defensiva": mentality_shift = -5.0
+			"ataque_total": mentality_shift = 9.0
+			"ofensiva": mentality_shift = 5.5
+			"ultra_defensiva": mentality_shift = -7.0
+			"defensiva": mentality_shift = -4.0
 
-	var x_shift := ball_x_norm * 20.0 + mentality_shift * attack_dir
-	if team_has_ball:
-		match p.tactical_role:
-			"CB": x_shift += attack_dir * 6.0
-			"LB", "RB": x_shift += attack_dir * 13.5
-			"CDM": x_shift += attack_dir * 11.5
-			"CM", "LM", "RM": x_shift += attack_dir * 15.5
-			"CAM", "LW", "RW", "ST": x_shift += attack_dir * 21.5
-	else:
-		match p.tactical_role:
-			"CB": x_shift -= attack_dir * 6.0
-			"LB", "RB": x_shift -= attack_dir * 4.5
-			"CDM": x_shift -= attack_dir * 3.0
-			"CM", "LM", "RM": x_shift -= attack_dir * 1.5
-			"ST": x_shift += attack_dir * 4.0
+	# Cohesive 3-line Tactical Block: keep defensive line pushed UP out of the 6-yard box!
+	var own_goal_x := -attack_dir * PITCH_HALF_X
+	var def_line_dist := 24.0 if team_has_ball else 16.5
+	if ball_own_half and not team_has_ball:
+		def_line_dist = clampf(12.5 + absf(ball.position.x - own_goal_x) * 0.25, 11.5, 22.0)
+	var def_line_x := clampf(own_goal_x + attack_dir * (def_line_dist + mentality_shift * 0.65), -PITCH_HALF_X + 11.5, PITCH_HALF_X - 11.5)
 
-	var tx := clampf(p.home_pos.x + x_shift, -PITCH_HALF_X + 3.5, PITCH_HALF_X - 3.5)
-	if p.tactical_role == "CB":
-		if p.team_id == 0:
-			tx = minf(tx, 10.0)
-		else:
-			tx = maxf(tx, -10.0)
+	var tx := p.home_pos.x
+	var width_factor := 0.38 if (p.tactical_role in ["LW", "RW", "LM", "RM", "LB", "RB"]) else 0.56
+	var tz := clampf(p.home_pos.z + ball_z_norm * 9.5 * width_factor, -PITCH_HALF_Z + 2.4, PITCH_HALF_Z - 2.4)
 
-	var width_factor := 0.42 if (p.tactical_role in ["LW", "RW", "LM", "RM", "LB", "RB"]) else 0.58
-	var tz := clampf(p.home_pos.z + ball_z_norm * 10.5 * width_factor, -PITCH_HALF_Z + 2.5, PITCH_HALF_Z - 2.5)
+	if p.tactical_role in ["CB", "LB", "RB"]:
+		# Compact backline! Never clump inside the goal area.
+		var offset_x := 0.0 if p.tactical_role == "CB" else attack_dir * (3.8 if team_has_ball else 1.2)
+		tx = clampf(def_line_x + offset_x, -PITCH_HALF_X + 11.0, PITCH_HALF_X - 11.0)
+		# Tuck opposite fullback inside for realistic defensive compactness when ball is wide
+		if not team_has_ball and p.tactical_role in ["LB", "RB"]:
+			if signf(p.home_pos.z) != signf(ball.position.z) and absf(ball.position.z) > 8.0:
+				tz = lerpf(tz, signf(p.home_pos.z) * 5.2, 0.45)
+			else:
+				tz = clampf(p.home_pos.z * 0.85 + ball_z_norm * 3.5, -PITCH_HALF_Z + 3.0, PITCH_HALF_Z - 3.0)
+		elif team_has_ball and p.tactical_role in ["LB", "RB"]:
+			# Modern overlapping fullbacks pushing into wide midfield
+			tx = clampf(tx + attack_dir * 8.0, -PITCH_HALF_X + 12.0, PITCH_HALF_X - 12.0)
+	elif p.tactical_role in ["CDM", "CM", "LM", "RM"]:
+		var mid_dist := 12.0 if p.tactical_role == "CDM" else 16.5
+		if team_has_ball:
+			mid_dist += 6.5
+		tx = clampf(def_line_x + attack_dir * (mid_dist + mentality_shift * 0.35), -PITCH_HALF_X + 13.0, PITCH_HALF_X - 9.0)
+		# Screen central lane in defense
+		if not team_has_ball and p.tactical_role == "CDM":
+			tz = lerpf(tz, ball.position.z * 0.52, 0.55)
+	else: # CAM, LW, RW, ST
+		var att_x := ball.position.x + attack_dir * (11.0 if team_has_ball else 14.5)
+		var base_att := clampf(def_line_x + attack_dir * (27.5 if team_has_ball else 24.5), -PITCH_HALF_X + 16.0, PITCH_HALF_X - 5.5)
+		tx = lerpf(base_att, att_x, 0.45)
+		tx = clampf(tx, -PITCH_HALF_X + 16.0, PITCH_HALF_X - 5.0)
 
-	# Smart off-the-ball runs in behind (staying onside just off the last defender!)
+	# Smart off-the-ball diagonal runs & box-crashing when a teammate is out wide ready to cross!
 	if team_has_ball and ball.owner_player != p and p.tactical_role in ["ST", "LW", "RW", "CAM"]:
+		var opp_line := _get_opponent_backline_x(p.team_id)
+		var onside_x := (opp_line - 1.2) * attack_dir
 		if ball.position.x * attack_dir > -4.0:
-			var opp_line := _get_opponent_backline_x(p.team_id)
-			var onside_x := (opp_line - 1.1) * attack_dir
 			if (onside_x - tx) * attack_dir > 0.0:
-				tx = lerpf(tx, clampf(onside_x, -PITCH_HALF_X + 4.5, PITCH_HALF_X - 4.5), 0.72)
-			# Cut inside slightly into goal-scoring half-spaces near the box
-			if p.tactical_role in ["LW", "RW"] and ball.position.x * attack_dir > 14.0:
-				tz = lerpf(tz, signf(p.home_pos.z) * 7.5, 0.45)
+				tx = lerpf(tx, clampf(onside_x, -PITCH_HALF_X + 10.0, PITCH_HALF_X - 5.0), 0.72)
+		# When ball carrier is on the wing in the final third, crash the penalty spot!
+		if ball.position.x * attack_dir > 16.0 and absf(ball.position.z) > 10.0:
+			if p.tactical_role == "ST":
+				tx = attack_dir * (PITCH_HALF_X - 9.5)
+				tz = lerpf(tz, 0.0, 0.75)
+			elif p.tactical_role == "CAM":
+				tx = attack_dir * (PITCH_HALF_X - 13.5)
+				tz = lerpf(tz, -signf(ball.position.z) * 4.5, 0.65)
+			elif p.tactical_role in ["LW", "RW"] and signf(p.home_pos.z) != signf(ball.position.z):
+				tx = attack_dir * (PITCH_HALF_X - 8.0)
+				tz = lerpf(tz, -signf(ball.position.z) * 5.8, 0.70)
+		elif p.tactical_role in ["LW", "RW"] and ball.position.x * attack_dir > 14.0:
+			tz = lerpf(tz, signf(p.home_pos.z) * 7.8, 0.40)
 
 	return Vector3(tx, 0.0, tz)
 
@@ -3228,6 +3302,8 @@ func _check_ball_pickup() -> void:
 				var attack_dir := 1.0 if p.team_id == 0 else -1.0
 				var in_opp_box := (p.position.x * attack_dir > PENALTY_BOX_X - 2.0) and absf(p.position.z) < PENALTY_BOX_Z
 				var player_wants_volley := (p == controlled_player and (_charge_action == "shoot" or _charge_action == "finesse"))
+				if ball.position.y > 1.15 and ball.last_kick_was_lofted:
+					p.trigger_header()
 				if in_opp_box and (player_wants_volley or p != controlled_player):
 					if p == controlled_player:
 						_cancel_charge()
@@ -3857,6 +3933,7 @@ func _build_hud() -> void:
 	action_pad.shoot_up.connect(_on_shoot_up)
 	action_pad.finesse_down.connect(_on_finesse_down)
 	action_pad.finesse_up.connect(_on_finesse_up)
+	action_pad.cross_pressed.connect(_execute_cross)
 	action_pad.sprint_changed.connect(func(held: bool) -> void: _sprint_held = held)
 	action_pad.skill_pressed.connect(_on_skill_move_pressed)
 	action_pad.switch_pressed.connect(_on_switch_pressed)
@@ -4191,6 +4268,10 @@ func _populate_pause_modal() -> void:
 		UiTheme.build_settings_modal(modal_layer, func() -> void:
 			if radar != null:
 				radar.visible = bool(GameData.user_settings.get("show_radar", true))
+			if joystick != null:
+				joystick.apply_touch_prefs()
+			if action_pad != null:
+				action_pad.apply_touch_prefs()
 		)
 	)
 	act.add_child(b_cfg)

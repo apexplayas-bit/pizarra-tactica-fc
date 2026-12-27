@@ -34,6 +34,7 @@ var _kick_timer: float = 0.0
 var _kick_duration: float = 0.32
 var _kick_is_shot: bool = false
 var _tackle_timer: float = 0.0
+var _header_timer: float = 0.0
 var _skill_timer: float = 0.0
 var _dive_timer: float = 0.0
 var _dive_dir: float = 1.0
@@ -1080,6 +1081,10 @@ func trigger_tackle() -> void:
 	_tackle_timer = 0.44
 
 
+func trigger_header() -> void:
+	_header_timer = 0.48
+
+
 func trigger_skill_move() -> void:
 	_skill_timer = 0.42
 	skill_cooldown = 1.1
@@ -1221,33 +1226,51 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 
 	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))
 
-	# 6. Running / Sprinting / Walking native GLB playback
-	if horiz_speed > 0.35:
-		var sprint_factor := clampf((horiz_speed - move_speed * 0.85) / maxf(1.0, sprint_speed - move_speed * 0.85), 0.0, 1.0)
+	# 5. Aerial Header Jump Animation
+	if _header_timer > 0.0:
+		_header_timer = maxf(0.0, _header_timer - delta)
+		var h_arc := sin((_header_timer / 0.48) * PI)
+		_set_clean_glb_pose("run", 0.20)
+		_body_pivot.position.y = 0.72 * h_arc
+		_body_pivot.rotation.x = 0.22 * cos((_header_timer / 0.48) * PI)
+		_add_bone_rot(_b_spine, Vector3(0.24 * h_arc, 0.0, 0.0))
+		_add_bone_rot(_b_head, Vector3(0.28 * h_arc, 0.0, 0.0))
+		return
+
+	# 6. Running / Sprinting / Walking native GLB playback (strictly synced to ground speed -> zero floating!)
+	if horiz_speed > 0.30:
+		var sprint_factor := clampf((horiz_speed - move_speed * 0.78) / maxf(1.0, sprint_speed - move_speed * 0.78), 0.0, 1.0)
 		if is_sprinting:
 			sprint_factor = maxf(sprint_factor, 0.78)
-		if horiz_speed > move_speed * 0.50 or is_sprinting:
-			_play_glb_anim("run", 0.14)
-			var spd := lerpf(0.86, 1.42, sprint_factor)
+		if horiz_speed > 4.6 or is_sprinting:
+			_play_glb_anim("run", 0.12)
+			var spd := clampf(horiz_speed / 6.0, 0.85, 2.05)
 			if _anim_player != null:
 				_anim_player.advance(delta * spd)
 		else:
-			_play_glb_anim("walk", 0.14)
-			var spd := clampf(horiz_speed / 4.2, 0.65, 1.32)
+			_play_glb_anim("walk", 0.12)
+			var spd := clampf(horiz_speed / 2.8, 0.75, 1.75)
 			if _anim_player != null:
 				_anim_player.advance(delta * spd)
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
-		_add_bone_rot(_b_spine, Vector3(lerpf(0.03, 0.12, sprint_factor), 0.0, 0.0))
+		# Crisp athletic lean forward + subtle turning bank + grounded foot contact bounce
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 14.0))
+		var target_lean := lerpf(0.04, 0.14, sprint_factor)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, target_lean, minf(1.0, delta * 10.0))
+		var yaw_err := angle_difference(_visual_root.rotation.y, atan2(facing_dir.x, facing_dir.z))
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(yaw_err * 0.35, -0.18, 0.18), minf(1.0, delta * 10.0))
+		_add_bone_rot(_b_spine, Vector3(lerpf(0.03, 0.10, sprint_factor), 0.0, 0.0))
 	else:
 		# 7. Clean Athletic Idle / Goalkeeper Ready Stance (resets bones each frame so zero drift)
 		_set_clean_glb_pose("walk", 0.0)
-		var breath := sin(_idle_phase) * 0.014
+		var breath := sin(_idle_phase) * 0.012
 		var gk_crouch := -0.06 if is_goalkeeper else 0.0
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + breath, minf(1.0, delta * 8.0))
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + breath, minf(1.0, delta * 10.0))
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 12.0))
 		if is_goalkeeper:
 			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.10, minf(1.0, delta * 8.0))
 			_add_bone_rot(_b_spine, Vector3(0.08, 0.0, 0.0))
 		else:
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 10.0))
 			_add_bone_rot(_b_spine, Vector3(0.02 + breath, 0.0, 0.0))
 
 	# 8. Kick / Pass / Power Shot bounded anatomical overlay
