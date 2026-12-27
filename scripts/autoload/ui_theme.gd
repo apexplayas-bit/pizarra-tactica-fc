@@ -931,6 +931,20 @@ func create_comp_logo(res_path: String, px_size := 42, light_backing := true) ->
 
 func create_club_badge(club: Dictionary, px_size := 44) -> Control:
 	var cid := str(club.get("id", ""))
+	if cid.begins_with("NT_"):
+		var fpath := str(club.get("flag", ""))
+		if not fpath.is_empty() and ResourceLoader.exists(fpath):
+			var ftex := load(fpath) as Texture2D
+			if ftex != null:
+				var ftr := TextureRect.new()
+				ftr.texture = ftex
+				ftr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ftr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ftr.custom_minimum_size = Vector2(px_size, int(round(px_size * 0.72)))
+				ftr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				ftr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				ftr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				return ftr
 	if not cid.is_empty() and cid != "CUSTOM_00":
 		var tex: Texture2D = null
 		if _club_crest_cache.has(cid):

@@ -146,6 +146,8 @@ func _build_club_selection(parent: Control) -> void:
 
 	for i in range(GameData.leagues.size()):
 		var lg: Dictionary = GameData.leagues[i]
+		if str(lg.get("id", "")) == "NT":
+			continue
 		var b := Button.new()
 		b.text = "%s (%d)" % [str(lg["country"]), int(lg["team_count"])]
 		b.custom_minimum_size = Vector2(124, 42)
@@ -663,7 +665,7 @@ func _build_tab_inicio(parent: Control) -> void:
 		om.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
 		mv.add_child(om)
 	else:
-		for bo in CareerManager.board_objectives.slice(0, 3):
+		for bo in CareerManager.board_objectives.slice(0, 2):
 			var done := bool(bo.get("done", false))
 			var ol := Label.new()
 			ol.text = "%s %s (+€%.1fM)" % ["✅" if done else "📩", str(bo.get("label", "Objetivo")), float(bo.get("reward", 0.0))]
@@ -671,6 +673,72 @@ func _build_tab_inicio(parent: Control) -> void:
 			ol.add_theme_font_size_override("font_size", 11)
 			ol.add_theme_color_override("font_color", UiTheme.COL_ACCENT if done else Color(0.86, 0.91, 0.96))
 			mv.add_child(ol)
+
+	# National Team Call-up / World Cup & Confederation Strip
+	var nt_row := HBoxContainer.new()
+	nt_row.add_theme_constant_override("separation", 8)
+	mv.add_child(nt_row)
+	if not CareerManager.national_team_id.is_empty():
+		var nt_c := GameData.get_club(CareerManager.national_team_id)
+		nt_row.add_child(UiTheme.create_club_badge(nt_c, 26))
+		var nt_comp := CareerManager.get_national_tournament_name()
+		var nt_lbl := Label.new()
+		nt_lbl.text = "%s (%s) • %s" % [str(nt_c.get("name", "")), str(nt_c.get("confederation", "")), nt_comp]
+		nt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nt_lbl.add_theme_font_size_override("font_size", 11)
+		nt_lbl.add_theme_color_override("font_color", gold)
+		nt_row.add_child(nt_lbl)
+		var b_nt_play := Button.new()
+		b_nt_play.text = "▶ Jugar"
+		b_nt_play.focus_mode = Control.FOCUS_NONE
+		b_nt_play.custom_minimum_size = Vector2(76, 26)
+		b_nt_play.add_theme_font_size_override("font_size", 10)
+		UiTheme.style_primary_button(b_nt_play, gold)
+		b_nt_play.add_theme_color_override("font_color", Color(0.05, 0.07, 0.12))
+		b_nt_play.pressed.connect(func() -> void:
+			AudioManager.play_sfx("confirm")
+			var rival_id := CareerManager.get_national_rival_id()
+			GameData.match_config = {
+				"mode": "exhibition",
+				"home_id": CareerManager.national_team_id,
+				"away_id": rival_id,
+				"weather": "soleado",
+				"duration_sec": float(GameData.user_settings.get("duration_sec", 120.0)),
+				"difficulty": str(GameData.user_settings.get("difficulty", "aficionado")),
+				"control_mode": "jugador",
+				"competition": nt_comp,
+				"drill_type": "target_shot",
+				"start_home_score": 0,
+				"start_away_score": 0,
+				"start_minute": 0,
+				"comeback_title": "",
+			}
+			get_tree().change_scene_to_file("res://scenes/match_3d.tscn")
+		)
+		nt_row.add_child(b_nt_play)
+		var b_nt_chg := Button.new()
+		b_nt_chg.text = "⇄"
+		b_nt_chg.focus_mode = Control.FOCUS_NONE
+		b_nt_chg.custom_minimum_size = Vector2(28, 26)
+		b_nt_chg.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			_open_national_callup_modal()
+		)
+		nt_row.add_child(b_nt_chg)
+	else:
+		var b_call := Button.new()
+		b_call.text = "🌍 Convocatoria Selección (Mundial / Copas)"
+		b_call.focus_mode = Control.FOCUS_NONE
+		b_call.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_call.custom_minimum_size = Vector2(0, 28)
+		b_call.add_theme_font_size_override("font_size", 11)
+		UiTheme.style_primary_button(b_call, cyan)
+		b_call.add_theme_color_override("font_color", Color(0.03, 0.06, 0.12))
+		b_call.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			_open_national_callup_modal()
+		)
+		nt_row.add_child(b_call)
 
 	# Card 2: NOTICIAS
 	var news_c := PanelContainer.new()
@@ -1499,3 +1567,101 @@ class TacticalBoardDraw extends Control:
 			var col := UiTheme.COL_GOLD if i == 0 else UiTheme.COL_ACCENT
 			draw_circle(pos, 11.0, col)
 			draw_arc(pos, 11.0, 0, TAU, 24, Color.WHITE, 2.0)
+
+
+func _open_national_callup_modal() -> void:
+	var overlay := ColorRect.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.01, 0.025, 0.06, 0.82)
+	add_child(overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(cc)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(720, 440)
+	panel.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.045, 0.08, 0.14, 0.98), Color(0.24, 0.88, 0.96), 16, 18, 14, 2, true))
+	cc.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "🌍 CONVOCATORIA DE SELECCIONES NACIONALES"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiTheme.style_heading(title, 18, UiTheme.COL_GOLD)
+	vb.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "Elige una selección para dirigir en Copa del Mundo y su torneo continental (CONMEBOL / UEFA / CONCACAF / AFC / CAF)."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 11)
+	sub.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+	vb.add_child(sub)
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(sc)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	sc.add_child(grid)
+
+	for nt in GameData.get_national_teams():
+		var nt_id := str(nt.get("id", ""))
+		var is_cur := (nt_id == CareerManager.national_team_id)
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.07, 0.12, 0.20, 0.94), UiTheme.COL_GOLD if is_cur else Color(0.24, 0.36, 0.48, 0.7), 10, 8, 8, 2 if is_cur else 1))
+		grid.add_child(card)
+
+		var cv := VBoxContainer.new()
+		cv.alignment = BoxContainer.ALIGNMENT_CENTER
+		cv.add_theme_constant_override("separation", 4)
+		card.add_child(cv)
+
+		cv.add_child(UiTheme.create_club_badge(nt, 44))
+		var nm := Label.new()
+		nm.text = str(nt.get("name", ""))
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(nm, 12, Color.WHITE)
+		cv.add_child(nm)
+
+		var info := Label.new()
+		info.text = "%s • OVR %d\n%s" % [str(nt.get("confederation", "")), int(nt.get("ovr", 80)), str(nt.get("continental_comp", ""))]
+		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		info.add_theme_font_size_override("font_size", 9)
+		info.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+		cv.add_child(info)
+
+		var btn := Button.new()
+		btn.text = "Activa" if is_cur else "Dirigir"
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(0, 26)
+		btn.add_theme_font_size_override("font_size", 10)
+		UiTheme.style_primary_button(btn, UiTheme.COL_GOLD if is_cur else Color(0.24, 0.88, 0.96))
+		btn.add_theme_color_override("font_color", Color(0.04, 0.07, 0.12))
+		var id_copy := nt_id
+		btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("confirm")
+			CareerManager.accept_national_team(id_copy)
+			overlay.queue_free()
+			_rebuild_screen()
+		)
+		cv.add_child(btn)
+
+	var btn_close := Button.new()
+	btn_close.text = "Cerrar"
+	btn_close.focus_mode = Control.FOCUS_NONE
+	btn_close.custom_minimum_size = Vector2(0, 36)
+	btn_close.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		overlay.queue_free()
+	)
+	vb.add_child(btn_close)

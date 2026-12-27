@@ -129,7 +129,7 @@ const TACTICS := {
 	"presion": {"label": "Presión Alta", "atk": 2, "def": 1},
 }
 
-const APP_VERSION := "1.0.7"
+const APP_VERSION := "1.0.8"
 const DEFAULT_UPDATE_REPO := "apexplayas-bit/pizarra-tactica-fc"
 const OTA_DIR := "user://ota"
 const OTA_PCK_PATH := "user://ota/patch.pck"
@@ -701,6 +701,77 @@ func _build_world_database() -> void:
 			"region": str(ldef["region"]),
 		})
 	_register_custom_club()
+	_register_national_teams()
+
+
+func _register_national_teams() -> void:
+	var nt_defs := [
+		["Ecuador", "ECU", "#f2c12e", "#103a8c", "#d41e2a", "res://assets/flags/flag_EC.png", "CONMEBOL", "Copa América", 81],
+		["Argentina", "ARG", "#74acdf", "#ffffff", "#f2c12e", "res://assets/flags/flag_AR.png", "CONMEBOL", "Copa América", 87],
+		["Brasil", "BRA", "#ffdf00", "#009c3b", "#002776", "res://assets/flags/flag_BR.png", "CONMEBOL", "Copa América", 86],
+		["Colombia", "COL", "#fcd116", "#003893", "#ce1126", "res://assets/flags/flag_CO.png", "CONMEBOL", "Copa América", 82],
+		["Uruguay", "URU", "#6cb4e8", "#181a20", "#f2c12e", "res://assets/flags/flag_UY.png", "CONMEBOL", "Copa América", 83],
+		["España", "ESP", "#c60b1e", "#ffc400", "#113a8c", "res://assets/flags/flag_ES.png", "UEFA", "Eurocopa", 86],
+		["Inglaterra", "ENG", "#f5f7fa", "#0f2c6b", "#cf142b", "res://assets/flags/flag_EN.png", "UEFA", "Eurocopa", 86],
+		["Francia", "FRA", "#0d2c6c", "#f5f7fa", "#ef4135", "res://assets/flags/flag_FR.png", "UEFA", "Eurocopa", 87],
+		["Alemania", "GER", "#f5f7fa", "#14161a", "#d41a28", "res://assets/flags/flag_DE.png", "UEFA", "Eurocopa", 85],
+		["Italia", "ITA", "#0066cc", "#f5f7fa", "#009246", "res://assets/flags/flag_IT.png", "UEFA", "Eurocopa", 84],
+		["Portugal", "POR", "#da291c", "#006633", "#ffcc00", "res://assets/flags/flag_PT.png", "UEFA", "Eurocopa", 85],
+		["Países Bajos", "NED", "#f36c21", "#f5f7fa", "#21468b", "res://assets/flags/flag_NL.png", "UEFA", "Eurocopa", 84],
+		["Estados Unidos", "USA", "#f5f7fa", "#0a3161", "#b31942", "res://assets/flags/flag_US.png", "CONCACAF", "Copa Oro", 80],
+		["México", "MEX", "#006847", "#f5f7fa", "#ce1126", "res://assets/flags/flag_MX.png", "CONCACAF", "Copa Oro", 79],
+		["Japón", "JPN", "#0a2a66", "#f5f7fa", "#bc002d", "res://assets/flags/flag_JP.png", "AFC", "Copa Asiática", 80],
+		["Marruecos", "MAR", "#c1272d", "#006233", "#f5f7fa", "res://assets/flags/flag_MA.png", "CAF", "Copa Africana", 81],
+	]
+	var nt_list: Array[Dictionary] = []
+	for idx in range(nt_defs.size()):
+		var e: Array = nt_defs[idx]
+		var cid := "NT_%02d" % idx
+		var entry := {
+			"id": cid,
+			"name": str(e[0]),
+			"short": str(e[1]),
+			"primary": str(e[2]),
+			"secondary": str(e[3]),
+			"accent": str(e[4]),
+			"shape": 0,
+			"pattern": 0,
+			"emblem": 1,
+			"league_id": "NT",
+			"league_name": "Selecciones Nacionales",
+			"country": str(e[0]),
+			"flag": str(e[5]),
+			"region": str(e[6]),
+			"confederation": str(e[6]),
+			"continental_comp": str(e[7]),
+			"conference": str(e[6]),
+			"ovr": int(e[8]),
+			"budget": 0.0,
+			"is_national": true,
+			"stadium": RealRosters.get_stadium(cid, str(e[0])),
+		}
+		clubs[cid] = entry
+		nt_list.append(entry)
+	clubs_by_league["NT"] = nt_list
+	leagues.append({
+		"id": "NT",
+		"country": "Mundial",
+		"name": "Selecciones Nacionales",
+		"cup_name": "Copa del Mundo",
+		"cont_name": "Copas Continentales",
+		"team_count": nt_list.size(),
+		"structure": "16 Selecciones • Mundial & Confederaciones",
+		"rounds": 1,
+		"has_conferences": false,
+		"has_playoffs": true,
+		"flag": "res://assets/flags/flag_EC.png",
+		"crest": "res://assets/crests/intl_cwc.png",
+		"region": "GLOBAL",
+	})
+
+
+func get_national_teams() -> Array[Dictionary]:
+	return get_league_clubs("NT")
 
 
 func get_league(league_id: String) -> Dictionary:

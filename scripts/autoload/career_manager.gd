@@ -42,7 +42,8 @@ var stadium_level := 1 # 1..5
 var training_level := 1 # 1..5
 var academy_level := 1 # 1..5
 var sponsor_id := "solaris"
-var national_team := "" # Optional fictional national team offer accepted
+var national_team := "" # Name of accepted national team
+var national_team_id := "" # NT_00..NT_15 ID of accepted national team
 var board_objectives: Array[Dictionary] = []
 var trophy_cabinet: Array[Dictionary] = []
 var transfer_rumors: Array[String] = []
@@ -187,6 +188,7 @@ func serialize_career() -> Dictionary:
 		"academy_level": academy_level,
 		"sponsor_id": sponsor_id,
 		"national_team": national_team,
+		"national_team_id": national_team_id,
 		"board_objectives": board_objectives,
 		"trophy_cabinet": trophy_cabinet,
 		"transfer_rumors": transfer_rumors,
@@ -231,6 +233,7 @@ func _hydrate_career(raw: Dictionary) -> void:
 	academy_level = clampi(int(raw.get("academy_level", 1)), 1, 5)
 	sponsor_id = str(raw.get("sponsor_id", "solaris"))
 	national_team = str(raw.get("national_team", ""))
+	national_team_id = str(raw.get("national_team_id", ""))
 
 	board_objectives.clear()
 	if raw.get("board_objectives") is Array:
@@ -355,9 +358,18 @@ func start_new_career(selected_club_id: String, slot_idx := -1) -> void:
 
 func switch_club_offer(new_club_id: String, is_national := false, nat_name := "") -> void:
 	if is_national:
-		national_team = nat_name
-		news_feed.push_front("¡Nombrado seleccionador de %s!" % nat_name)
-		save_now()
+		if new_club_id.begins_with("NT_"):
+			accept_national_team(new_club_id)
+		else:
+			national_team = nat_name
+			# Match by name if legacy offer
+			for nt in GameData.get_national_teams():
+				if nat_name.find(str(nt.get("name", ""))) != -1:
+					national_team_id = str(nt["id"])
+					national_team = str(nt["name"])
+					break
+			news_feed.push_front("¡Nombrado seleccionador de %s!" % national_team)
+			save_now()
 		return
 	var club := GameData.get_club(new_club_id)
 	club_id = new_club_id
@@ -368,6 +380,45 @@ func switch_club_offer(new_club_id: String, is_national := false, nat_name := ""
 	chemistry = 70
 	news_feed.push_front("¡Nuevo desafío! Has asumido como DT de %s." % str(club["name"]))
 	start_next_season()
+
+
+func accept_national_team(nt_id: String) -> void:
+	var nt := GameData.get_club(nt_id)
+	national_team_id = nt_id
+	national_team = str(nt.get("name", "Selección"))
+	var comp := get_national_tournament_name()
+	news_feed.push_front("🌍 ¡Convocado como DT de %s (%s)! Próximo torneo: %s." % [national_team, str(nt.get("confederation", "")), comp])
+	save_now()
+
+
+func get_national_tournament_name() -> String:
+	if national_team_id.is_empty():
+		return "Copa del Mundo"
+	var nt := GameData.get_club(national_team_id)
+	if (season % 2) == 0:
+		return "Copa del Mundo"
+	return str(nt.get("continental_comp", "Copa del Mundo"))
+
+
+func get_national_rival_id() -> String:
+	var nts := GameData.get_national_teams()
+	if nts.is_empty():
+		return "NT_01"
+	var my_nt := GameData.get_club(national_team_id)
+	var my_conf := str(my_nt.get("confederation", ""))
+	var is_wc := (season % 2) == 0
+	var pool: Array[String] = []
+	for nt in nts:
+		var id_s := str(nt["id"])
+		if id_s == national_team_id:
+			continue
+		if is_wc or str(nt.get("confederation", "")) == my_conf:
+			pool.append(id_s)
+	if pool.is_empty():
+		for nt in nts:
+			if str(nt["id"]) != national_team_id:
+				pool.append(str(nt["id"]))
+	return pool[(season * 7 + matchday) % pool.size()] if not pool.is_empty() else "NT_01"
 
 
 func start_next_season() -> void:
@@ -1138,12 +1189,17 @@ func _finish_season_if_needed() -> void:
 				job_offers.append({"is_national": false, "club_id": cid, "label": "%s (%s, OVR %d)" % [str(c["name"]), str(c["country"]), int(c["ovr"])]})
 				if job_offers.size() >= 2:
 					break
-	var nat_teams := [
-		"Selección de Ecuador", "Selección de Argentina", "Selección de Brasil",
-		"Selección de España", "Selección de Italia", "Selección de Inglaterra",
-		"Selección de Francia", "Selección de Alemania", "Selección de Colombia", "Selección de Estados Unidos",
-	]
-	job_offers.append({"is_national": true, "club_id": "", "nat_name": nat_teams[season % nat_teams.size()], "label": "Selección: %s" % nat_teams[season % nat_teams.size()]})
+	var nts := GameData.get_national_teams()
+	if not nts.is_empty():
+		var nt_idx := season % nts.size()
+		var nt_pick: Dictionary = nts[nt_idx]
+		var nt_comp := "Copa del Mundo" if ((season + 1) % 2) == 0 else str(nt_pick.get("continental_comp", "Copa del Mundo"))
+		job_offers.append({
+			"is_national": true,
+			"club_id": str(nt_pick["id"]),
+			"nat_name": str(nt_pick["name"]),
+			"label": "🌍 Selección de %s (%s • %s)" % [str(nt_pick["name"]), str(nt_pick.get("confederation", "")), nt_comp],
+		})
 
 	season_summary = {
 		"season": season,
