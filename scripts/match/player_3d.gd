@@ -1,0 +1,1526 @@
+class_name Footballer3D
+extends Node3D
+## Realistic athletic-proportioned 3D footballer with woven-fabric textured kits,
+## real club crest on chest, front & back jersey numbers, back surname, captain armband,
+## modern cleats/gloves/hairstyles, articulated knees/elbows, live stamina, cards,
+## skill-move spins, sliding tackles, GK lateral dives, and 5 goal celebrations.
+
+@export var move_speed: float = 10.6
+@export var sprint_speed: float = 14.4
+
+var team_id: int = 0 # 0 = home (attacks +X), 1 = away (attacks -X)
+var club_id: String = ""
+var is_goalkeeper: bool = false
+var tactical_role: String = "CM"
+var formation_uv: Vector2 = Vector2(0.5, 0.5)
+var player_id: String = ""
+var player_name: String = "Jugador"
+var jersey_number: int = 10
+var ovr: int = 75
+var home_pos: Vector3 = Vector3.ZERO
+var velocity: Vector3 = Vector3.ZERO
+var facing_dir: Vector3 = Vector3(1, 0, 0)
+var is_sprinting: bool = false
+var has_ball: bool = false
+var stamina: float = 1.0 # 0.0 .. 1.0
+var yellow_cards: int = 0
+var is_sent_off: bool = false
+var tackle_cooldown: float = 0.0
+var stun_timer: float = 0.0
+var skill_cooldown: float = 0.0
+
+# Animation state timers
+var _kick_timer: float = 0.0
+var _kick_duration: float = 0.32
+var _kick_is_shot: bool = false
+var _tackle_timer: float = 0.0
+var _skill_timer: float = 0.0
+var _dive_timer: float = 0.0
+var _dive_dir: float = 1.0
+var _run_phase: float = 0.0
+var _idle_phase: float = 0.0
+var _celeb_style: int = 0
+
+# Rig hierarchy
+var _visual_root: Node3D
+var _body_pivot: Node3D
+var _torso_pivot: Node3D
+var _head_pivot: Node3D
+var _left_hip: Node3D
+var _right_hip: Node3D
+var _left_knee: Node3D
+var _right_knee: Node3D
+var _left_shoulder: Node3D
+var _right_shoulder: Node3D
+var _left_elbow: Node3D
+var _right_elbow: Node3D
+var _shadow_disc: MeshInstance3D
+var _select_ring: MeshInstance3D
+var _select_arrow: MeshInstance3D
+var _target_ring: MeshInstance3D
+var _press_ring: MeshInstance3D
+var _front_num_lbl: Label3D
+var _back_num_lbl: Label3D
+var _back_name_lbl: Label3D
+
+const SKIN_TONES := [
+	Color(0.96, 0.80, 0.68),
+	Color(0.89, 0.69, 0.53),
+	Color(0.76, 0.54, 0.38),
+	Color(0.56, 0.37, 0.25),
+	Color(0.37, 0.23, 0.15),
+]
+
+const HAIR_COLORS := [
+	Color(0.09, 0.09, 0.11),
+	Color(0.26, 0.16, 0.10),
+	Color(0.58, 0.40, 0.18),
+	Color(0.86, 0.73, 0.30),
+	Color(0.52, 0.18, 0.12),
+	Color(0.18, 0.14, 0.12),
+]
+
+const BOOT_COLORS := [
+	Color(0.10, 0.11, 0.15),
+	Color(0.92, 0.18, 0.22),
+	Color(0.08, 0.86, 0.50),
+	Color(0.96, 0.74, 0.14),
+	Color(0.16, 0.62, 0.98),
+	Color(0.94, 0.96, 0.98),
+]
+
+const GLOVE_COLORS := [
+	Color(0.96, 0.98, 1.0),
+	Color(0.14, 0.92, 0.54),
+	Color(0.98, 0.58, 0.12),
+	Color(0.22, 0.72, 0.98),
+]
+
+static var _kit_tex_cache: Dictionary = {}
+static var _glb_scene: PackedScene = null
+static var _glb_checked: bool = false
+
+const GLB_MODEL_PATH := "res://assets/models/footballer_rigged.glb"
+const SKIN_MOD_TINTS := [
+	Color(1.02, 0.99, 0.96),
+	Color(0.96, 0.88, 0.80),
+	Color(0.84, 0.72, 0.62),
+	Color(0.66, 0.52, 0.42),
+	Color(0.48, 0.36, 0.28),
+]
+
+var _use_glb_rig: bool = false
+var _skel: Skeleton3D = null
+var _anim_player: AnimationPlayer = null
+var _current_anim: String = ""
+var _b_hips: int = -1
+var _b_spine: int = -1
+var _b_spine01: int = -1
+var _b_head: int = -1
+var _b_l_arm: int = -1
+var _b_l_fore: int = -1
+var _b_r_arm: int = -1
+var _b_r_fore: int = -1
+var _b_l_upleg: int = -1
+var _b_l_leg: int = -1
+var _b_r_upleg: int = -1
+var _b_r_leg: int = -1
+
+
+func setup_character(
+	p_team: int,
+	p_gk: bool,
+	p_info: Dictionary,
+	primary_col: Color,
+	secondary_col: Color,
+	pattern: int,
+	p_role := "CM",
+	p_club_id := ""
+) -> void:
+	team_id = p_team
+	club_id = p_club_id
+	is_goalkeeper = p_gk
+	tactical_role = p_role
+	player_id = str(p_info.get("id", ""))
+	player_name = str(p_info.get("name", "Jugador"))
+	jersey_number = int(p_info.get("number", 9))
+	ovr = int(p_info.get("ovr", 75))
+	stamina = 1.0
+	yellow_cards = 0
+	is_sent_off = false
+	move_speed = 9.5 + float(ovr - 65) * 0.085
+	sprint_speed = move_speed * 1.34
+	_idle_phase = randf() * TAU
+	_celeb_style = jersey_number % 5
+
+	var kit_primary := primary_col
+	var kit_secondary := secondary_col
+	if is_goalkeeper:
+		kit_primary = Color(0.96, 0.78, 0.10) if team_id == 0 else Color(0.10, 0.82, 0.68)
+		kit_secondary = Color(0.10, 0.13, 0.18)
+
+	var skin_idx: int = int(p_info.get("skin", 1))
+	var skin: Color = SKIN_TONES[skin_idx % SKIN_TONES.size()]
+	var hair_col: Color = HAIR_COLORS[int(p_info.get("hair_color", 0)) % HAIR_COLORS.size()]
+	var hair_style: int = int(p_info.get("hair_style", 0)) % 7
+	var boot_col: Color = BOOT_COLORS[(jersey_number + skin_idx) % BOOT_COLORS.size()]
+	var glove_col: Color = GLOVE_COLORS[(team_id + jersey_number) % GLOVE_COLORS.size()]
+
+	facing_dir = Vector3(1.0 if team_id == 0 else -1.0, 0.0, 0.0)
+	if not _glb_checked:
+		_glb_checked = true
+		if ResourceLoader.exists(GLB_MODEL_PATH):
+			_glb_scene = load(GLB_MODEL_PATH) as PackedScene
+
+	if _glb_scene != null:
+		_build_glb_character(kit_primary, kit_secondary, pattern, skin_idx, boot_col)
+	else:
+		_build_athletic_mesh(kit_primary, kit_secondary, pattern, skin, hair_col, hair_style, boot_col, glove_col)
+	if _visual_root != null:
+		_visual_root.rotation.y = atan2(facing_dir.x, facing_dir.z)
+
+
+func apply_substitution(new_info: Dictionary) -> void:
+	player_id = str(new_info.get("id", ""))
+	player_name = str(new_info.get("name", "Suplente"))
+	jersey_number = int(new_info.get("number", 16))
+	ovr = int(new_info.get("ovr", 74))
+	stamina = 1.0
+	yellow_cards = 0
+	move_speed = 9.5 + float(ovr - 65) * 0.085
+	sprint_speed = move_speed * 1.34
+	_refresh_back_labels()
+
+
+func _refresh_back_labels() -> void:
+	if _front_num_lbl != null:
+		_front_num_lbl.text = str(jersey_number)
+	if _back_num_lbl != null:
+		_back_num_lbl.text = str(jersey_number)
+	if _back_name_lbl != null:
+		var parts := player_name.split(" ")
+		var surname := parts[parts.size() - 1] if parts.size() > 1 else player_name
+		_back_name_lbl.text = surname.to_upper().left(11)
+
+
+func get_effective_move_speed() -> float:
+	var fatigue_mult := lerpf(0.76, 1.0, clampf(stamina, 0.0, 1.0))
+	return move_speed * fatigue_mult
+
+
+func get_effective_sprint_speed() -> float:
+	var fatigue_mult := lerpf(0.72, 1.0, clampf(stamina, 0.0, 1.0))
+	return sprint_speed * fatigue_mult
+
+
+func _make_stylized_mat(col: Color, rough := 0.56, unshaded := false, rim := 0.16) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+		m.rim_enabled = rim > 0.0
+		m.rim = rim
+		m.rim_tint = 0.25
+	return m
+
+
+static func _get_jersey_texture(primary: Color, secondary: Color, pattern: int, is_gk: bool) -> ImageTexture:
+	var key := "ath_%s_%s_%d_%d" % [primary.to_html(false), secondary.to_html(false), pattern % 5, 1 if is_gk else 0]
+	if _kit_tex_cache.has(key):
+		return _kit_tex_cache[key]
+
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(primary)
+
+	var p_type := 4 if is_gk else (pattern % 5)
+	for y in range(h):
+		for x in range(w):
+			var c := primary
+			if p_type == 0: # Crisp vertical stripes
+				if (int(x / 16) % 2) == 1:
+					c = secondary
+			elif p_type == 1: # Diagonal sash
+				var diag := (x + y) % 128
+				if diag >= 50 and diag <= 74:
+					c = secondary
+			elif p_type == 2: # Chest horizontal band
+				if y >= 42 and y <= 76:
+					c = secondary
+			elif p_type == 3: # Half split
+				if x >= 64:
+					c = secondary
+			else: # Modern shoulder yoke + side mesh panels
+				if y < 22 or (x < 10 or x > 117):
+					c = secondary
+
+			# Subtle athletic fabric micro-weave + side seam shading
+			var weave := 0.03 if ((x + y) % 4 == 0) else (-0.02 if ((x - y) % 4 == 0) else 0.0)
+			if weave > 0.0:
+				c = c.lightened(weave)
+			elif weave < 0.0:
+				c = c.darkened(-weave)
+
+			# Collar trim & bottom hem
+			if y <= 9:
+				c = secondary.lightened(0.10)
+			elif y >= 119:
+				c = secondary.darkened(0.08)
+			img.set_pixel(x, y, c)
+
+	var tex := ImageTexture.create_from_image(img)
+	_kit_tex_cache[key] = tex
+	return tex
+
+
+func _build_ground_indicators() -> void:
+	_shadow_disc = MeshInstance3D.new()
+	var shad_mesh := CylinderMesh.new()
+	shad_mesh.top_radius = 0.56
+	shad_mesh.bottom_radius = 0.56
+	shad_mesh.height = 0.016
+	shad_mesh.radial_segments = 16
+	_shadow_disc.mesh = shad_mesh
+	var shad_mat := StandardMaterial3D.new()
+	shad_mat.albedo_color = Color(0.01, 0.04, 0.02, 0.48)
+	shad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow_disc.material_override = shad_mat
+	_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadow_disc.position = Vector3(0, 0.020, 0)
+	add_child(_shadow_disc)
+
+	_select_ring = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.62
+	torus.outer_radius = 0.78
+	torus.rings = 18
+	torus.ring_segments = 8
+	_select_ring.mesh = torus
+	_select_ring.material_override = _make_stylized_mat(Color(0.08, 0.96, 0.54), 0.2, true, 0.0)
+	_select_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_select_ring.position = Vector3(0, 0.045, 0)
+	_select_ring.visible = false
+	add_child(_select_ring)
+
+	_select_arrow = MeshInstance3D.new()
+	var arrow_m := PrismMesh.new()
+	arrow_m.size = Vector3(0.38, 0.42, 0.14)
+	_select_arrow.mesh = arrow_m
+	_select_arrow.material_override = _make_stylized_mat(Color(0.10, 0.98, 0.56), 0.2, true, 0.0)
+	_select_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_select_arrow.rotation_degrees = Vector3(0, 0, 180)
+	_select_arrow.position = Vector3(0, 2.52, 0)
+	_select_arrow.visible = false
+	add_child(_select_arrow)
+
+	_target_ring = MeshInstance3D.new()
+	var t2 := TorusMesh.new()
+	t2.inner_radius = 0.58
+	t2.outer_radius = 0.72
+	t2.rings = 16
+	t2.ring_segments = 8
+	_target_ring.mesh = t2
+	_target_ring.material_override = _make_stylized_mat(Color(0.22, 0.82, 1.0), 0.2, true, 0.0)
+	_target_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_target_ring.position = Vector3(0, 0.045, 0)
+	_target_ring.visible = false
+	add_child(_target_ring)
+
+	_press_ring = MeshInstance3D.new()
+	var t3 := TorusMesh.new()
+	t3.inner_radius = 0.60
+	t3.outer_radius = 0.76
+	t3.rings = 16
+	t3.ring_segments = 8
+	_press_ring.mesh = t3
+	_press_ring.material_override = _make_stylized_mat(Color(0.98, 0.56, 0.14), 0.2, true, 0.0)
+	_press_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_press_ring.position = Vector3(0, 0.045, 0)
+	_press_ring.visible = false
+	add_child(_press_ring)
+
+
+func _build_glb_character(
+	primary: Color,
+	secondary: Color,
+	pattern: int,
+	skin_idx: int,
+	boot_col: Color
+) -> void:
+	_use_glb_rig = true
+	_visual_root = Node3D.new()
+	add_child(_visual_root)
+	_build_ground_indicators()
+
+	_body_pivot = Node3D.new()
+	_visual_root.add_child(_body_pivot)
+
+	var rig_inst := _glb_scene.instantiate() as Node3D
+	rig_inst.scale = Vector3(1.16, 1.16, 1.16) # ~2.09m broadcast athletic height
+	_body_pivot.add_child(rig_inst)
+
+	_skel = rig_inst.find_child("Skeleton3D", true, false) as Skeleton3D
+	_anim_player = rig_inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var mesh_inst := rig_inst.find_child("char1", true, false) as MeshInstance3D
+
+	# Apply 5 club-accurate kit materials to the decimated humanoid surfaces
+	if mesh_inst != null and mesh_inst.mesh != null:
+		var surf_cnt := mesh_inst.get_surface_override_material_count()
+		# Surface 0: Original face/hair/skin texture with subtle per-player skin tone modulation
+		if surf_cnt > 0:
+			var orig_m := mesh_inst.mesh.surface_get_material(0)
+			if orig_m is StandardMaterial3D:
+				var skin_m := (orig_m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
+				skin_m.roughness = 0.62
+				mesh_inst.set_surface_override_material(0, skin_m)
+		# Surface 1: Club woven-fabric jersey with real club pattern (stripes/hoops/sash)
+		if surf_cnt > 1:
+			var mat_jersey := _make_stylized_mat(Color.WHITE, 0.70, false, 0.14)
+			mat_jersey.albedo_texture = _get_jersey_texture(primary, secondary, pattern, is_goalkeeper)
+			mesh_inst.set_surface_override_material(1, mat_jersey)
+		# Surface 2: Shorts
+		if surf_cnt > 2:
+			var shorts_col := secondary.darkened(0.08) if secondary.get_luminance() > 0.25 else primary.darkened(0.20)
+			var mat_shorts := _make_stylized_mat(shorts_col, 0.74, false, 0.10)
+			mesh_inst.set_surface_override_material(2, mat_shorts)
+		# Surface 3: High socks
+		if surf_cnt > 3:
+			var mat_socks := _make_stylized_mat(primary, 0.78, false, 0.08)
+			mesh_inst.set_surface_override_material(3, mat_socks)
+		# Surface 4: Modern cleats
+		if surf_cnt > 4:
+			var mat_boots := _make_stylized_mat(boot_col, 0.28, false, 0.22)
+			mat_boots.metallic = 0.14
+			mesh_inst.set_surface_override_material(4, mat_boots)
+
+	# Cache bone indices & attach real club crest + jersey numbers to Spine
+	if _skel != null:
+		_b_hips = _skel.find_bone("Hips")
+		_b_spine = _skel.find_bone("Spine")
+		_b_spine01 = _skel.find_bone("Spine01")
+		_b_head = _skel.find_bone("Head")
+		_b_l_arm = _skel.find_bone("LeftArm")
+		_b_l_fore = _skel.find_bone("LeftForeArm")
+		_b_r_arm = _skel.find_bone("RightArm")
+		_b_r_fore = _skel.find_bone("RightForeArm")
+		_b_l_upleg = _skel.find_bone("LeftUpLeg")
+		_b_l_leg = _skel.find_bone("LeftLeg")
+		_b_r_upleg = _skel.find_bone("RightUpLeg")
+		_b_r_leg = _skel.find_bone("RightLeg")
+
+		var spine_att := BoneAttachment3D.new()
+		spine_att.bone_name = "Spine"
+		_skel.add_child(spine_att)
+
+		# Compensate Armature's 0.01 cm->m scale so chest/back decals use normal meters
+		var decal_root := Node3D.new()
+		decal_root.scale = Vector3(100.0, 100.0, 100.0)
+		spine_att.add_child(decal_root)
+
+		var num_col := Color(0.98, 0.99, 1.0) if primary.get_luminance() < 0.56 else Color(0.08, 0.11, 0.17)
+
+		# Real club crest PNG on left chest
+		var crest_path := "res://assets/club_crests/%s.png" % club_id
+		if not club_id.is_empty() and ResourceLoader.exists(crest_path):
+			var c_tex := load(crest_path) as Texture2D
+			if c_tex != null:
+				var crest_m := MeshInstance3D.new()
+				var cq := QuadMesh.new()
+				cq.size = Vector2(0.085, 0.085)
+				crest_m.mesh = cq
+				var cmat := StandardMaterial3D.new()
+				cmat.albedo_texture = c_tex
+				cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				cmat.roughness = 0.45
+				crest_m.material_override = cmat
+				crest_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				crest_m.position = Vector3(0.075, -0.02, 0.145)
+				decal_root.add_child(crest_m)
+
+		# Front chest number
+		_front_num_lbl = Label3D.new()
+		_front_num_lbl.font_size = 44
+		_front_num_lbl.outline_size = 5
+		_front_num_lbl.modulate = num_col
+		_front_num_lbl.pixel_size = 0.0022
+		_front_num_lbl.position = Vector3(-0.068, -0.02, 0.145)
+		decal_root.add_child(_front_num_lbl)
+
+		# Back jersey number & surname
+		_back_num_lbl = Label3D.new()
+		_back_num_lbl.font_size = 76
+		_back_num_lbl.outline_size = 8
+		_back_num_lbl.modulate = num_col
+		_back_num_lbl.pixel_size = 0.0036
+		_back_num_lbl.position = Vector3(0.0, -0.10, -0.142)
+		_back_num_lbl.rotation_degrees = Vector3(0, 180, 0)
+		decal_root.add_child(_back_num_lbl)
+
+		_back_name_lbl = Label3D.new()
+		_back_name_lbl.font_size = 32
+		_back_name_lbl.outline_size = 5
+		_back_name_lbl.modulate = num_col
+		_back_name_lbl.pixel_size = 0.0024
+		_back_name_lbl.position = Vector3(0.0, 0.04, -0.142)
+		_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
+		decal_root.add_child(_back_name_lbl)
+		_refresh_back_labels()
+
+	# Configure native run/walk animations for manual synchronized stepping
+	if _anim_player != null:
+		_anim_player.callback_mode_process = AnimationPlayer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		for aname in ["run", "walk"]:
+			if _anim_player.has_animation(aname):
+				var anim := _anim_player.get_animation(aname)
+				if anim != null:
+					anim.loop_mode = Animation.LOOP_LINEAR
+		if _anim_player.has_animation("walk"):
+			_anim_player.play("walk")
+			_anim_player.seek(0.0, true)
+			_current_anim = "walk"
+
+
+func _build_athletic_mesh(
+	primary: Color,
+	secondary: Color,
+	pattern: int,
+	skin: Color,
+	hair_col: Color,
+	hair_style: int,
+	boot_col: Color,
+	glove_col: Color
+) -> void:
+	_visual_root = Node3D.new()
+	add_child(_visual_root)
+
+	# Grounded contact shadow disc
+	_shadow_disc = MeshInstance3D.new()
+	var shad_mesh := CylinderMesh.new()
+	shad_mesh.top_radius = 0.56
+	shad_mesh.bottom_radius = 0.56
+	shad_mesh.height = 0.016
+	shad_mesh.radial_segments = 16
+	_shadow_disc.mesh = shad_mesh
+	var shad_mat := StandardMaterial3D.new()
+	shad_mat.albedo_color = Color(0.01, 0.04, 0.02, 0.48)
+	shad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow_disc.material_override = shad_mat
+	_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadow_disc.position = Vector3(0, 0.020, 0)
+	add_child(_shadow_disc)
+
+	# Active player selection ring + overhead floating arrow
+	_select_ring = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.62
+	torus.outer_radius = 0.78
+	torus.rings = 18
+	torus.ring_segments = 8
+	_select_ring.mesh = torus
+	_select_ring.material_override = _make_stylized_mat(Color(0.08, 0.96, 0.54), 0.2, true, 0.0)
+	_select_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_select_ring.position = Vector3(0, 0.045, 0)
+	_select_ring.visible = false
+	add_child(_select_ring)
+
+	_select_arrow = MeshInstance3D.new()
+	var arrow_m := PrismMesh.new()
+	arrow_m.size = Vector3(0.38, 0.42, 0.14)
+	_select_arrow.mesh = arrow_m
+	_select_arrow.material_override = _make_stylized_mat(Color(0.10, 0.98, 0.56), 0.2, true, 0.0)
+	_select_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_select_arrow.rotation_degrees = Vector3(0, 0, 180)
+	_select_arrow.position = Vector3(0, 2.48, 0)
+	_select_arrow.visible = false
+	add_child(_select_arrow)
+
+	# Pass target indicator ring
+	_target_ring = MeshInstance3D.new()
+	var t2 := TorusMesh.new()
+	t2.inner_radius = 0.58
+	t2.outer_radius = 0.72
+	t2.rings = 16
+	t2.ring_segments = 8
+	_target_ring.mesh = t2
+	_target_ring.material_override = _make_stylized_mat(Color(0.22, 0.82, 1.0), 0.2, true, 0.0)
+	_target_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_target_ring.position = Vector3(0, 0.045, 0)
+	_target_ring.visible = false
+	add_child(_target_ring)
+
+	# Secondary-press (2nd defender) indicator ring
+	_press_ring = MeshInstance3D.new()
+	var t3 := TorusMesh.new()
+	t3.inner_radius = 0.60
+	t3.outer_radius = 0.76
+	t3.rings = 16
+	t3.ring_segments = 8
+	_press_ring.mesh = t3
+	_press_ring.material_override = _make_stylized_mat(Color(0.98, 0.56, 0.14), 0.2, true, 0.0)
+	_press_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_press_ring.position = Vector3(0, 0.045, 0)
+	_press_ring.visible = false
+	add_child(_press_ring)
+
+	# Realistic athletic materials
+	var mat_jersey := _make_stylized_mat(Color.WHITE, 0.68, false, 0.14)
+	mat_jersey.albedo_texture = _get_jersey_texture(primary, secondary, pattern, is_goalkeeper)
+	var mat_sleeve := _make_stylized_mat(primary, 0.68, false, 0.14)
+	var mat_accent := _make_stylized_mat(secondary, 0.62, false, 0.12)
+	var shorts_col := secondary.darkened(0.08) if secondary.get_luminance() > 0.25 else primary.darkened(0.20)
+	var mat_shorts := _make_stylized_mat(shorts_col, 0.70, false, 0.12)
+	var mat_sock := _make_stylized_mat(primary, 0.72, false, 0.10)
+	var mat_sock_trim := _make_stylized_mat(secondary, 0.60, false, 0.10)
+	var mat_skin := _make_stylized_mat(skin, 0.54, false, 0.18)
+	var mat_hair := _make_stylized_mat(hair_col, 0.62, false, 0.14)
+	var mat_white := _make_stylized_mat(Color(0.96, 0.97, 0.99), 0.25, false, 0.08)
+	var mat_dark := _make_stylized_mat(Color(0.06, 0.07, 0.10), 0.35, false, 0.10)
+	var mat_cleat := _make_stylized_mat(boot_col, 0.26, false, 0.22)
+	var mat_cleat_trim := _make_stylized_mat(Color.WHITE if boot_col.get_luminance() < 0.5 else Color(0.1, 0.12, 0.18), 0.24, false, 0.20)
+	var mat_glove := _make_stylized_mat(glove_col, 0.38, false, 0.20)
+
+	# Body pivot (root of realistic 2.08m athletic rig)
+	_body_pivot = Node3D.new()
+	_visual_root.add_child(_body_pivot)
+
+	# Athletic Pelvis / Shorts waist
+	var pelvis := MeshInstance3D.new()
+	var sh_mesh := CylinderMesh.new()
+	sh_mesh.top_radius = 0.205
+	sh_mesh.bottom_radius = 0.225
+	sh_mesh.height = 0.24
+	sh_mesh.radial_segments = 16
+	pelvis.mesh = sh_mesh
+	pelvis.material_override = mat_shorts
+	pelvis.position = Vector3(0, 1.03, 0)
+	pelvis.scale = Vector3(1.12, 1.0, 0.78)
+	_body_pivot.add_child(pelvis)
+
+	# Sculpted V-Taper Athletic Torso
+	_torso_pivot = Node3D.new()
+	_torso_pivot.position = Vector3(0, 1.13, 0)
+	_body_pivot.add_child(_torso_pivot)
+
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CylinderMesh.new()
+	torso_mesh.top_radius = 0.255
+	torso_mesh.bottom_radius = 0.195
+	torso_mesh.height = 0.58
+	torso_mesh.radial_segments = 18
+	torso.mesh = torso_mesh
+	torso.material_override = mat_jersey
+	torso.position = Vector3(0, 0.29, 0)
+	torso.scale = Vector3(1.16, 1.0, 0.72)
+	_torso_pivot.add_child(torso)
+
+	# Rounded upper chest / shoulders yoke
+	var chest_cap := MeshInstance3D.new()
+	var cc_m := SphereMesh.new()
+	cc_m.radius = 0.245
+	cc_m.height = 0.24
+	cc_m.radial_segments = 16
+	cc_m.rings = 8
+	chest_cap.mesh = cc_m
+	chest_cap.material_override = mat_sleeve
+	chest_cap.position = Vector3(0, 0.54, 0)
+	chest_cap.scale = Vector3(1.22, 0.72, 0.76)
+	_torso_pivot.add_child(chest_cap)
+
+	# V-Neck / Crew Collar
+	var collar := MeshInstance3D.new()
+	var col_m := TorusMesh.new()
+	col_m.inner_radius = 0.095
+	col_m.outer_radius = 0.135
+	col_m.rings = 14
+	col_m.ring_segments = 6
+	collar.mesh = col_m
+	collar.material_override = mat_accent
+	collar.position = Vector3(0, 0.58, 0.01)
+	collar.scale = Vector3(1.05, 1.0, 0.95)
+	_torso_pivot.add_child(collar)
+
+	# Real Club Crest Badge on Left Chest (+Z front)
+	if not club_id.is_empty() and club_id != "CUSTOM_00":
+		var crest_path := "res://assets/club_crests/%s.png" % club_id
+		if ResourceLoader.exists(crest_path):
+			var crest_q := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(0.115, 0.115)
+			crest_q.mesh = qm
+			var cmat := StandardMaterial3D.new()
+			cmat.albedo_texture = load(crest_path)
+			cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			cmat.roughness = 0.4
+			crest_q.material_override = cmat
+			crest_q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			crest_q.position = Vector3(0.125, 0.43, 0.192)
+			_torso_pivot.add_child(crest_q)
+
+	# Front Chest Number & Back Jersey Number + Surname
+	var num_col := Color(0.07, 0.09, 0.14) if primary.get_luminance() > 0.62 else Color(0.98, 0.99, 1.0)
+	var num_out := Color.WHITE if primary.get_luminance() > 0.62 else Color(0.04, 0.06, 0.10)
+
+	_front_num_lbl = Label3D.new()
+	_front_num_lbl.pixel_size = 0.0046
+	_front_num_lbl.font_size = 32
+	_front_num_lbl.modulate = num_col
+	_front_num_lbl.outline_modulate = num_out
+	_front_num_lbl.outline_size = 6
+	_front_num_lbl.position = Vector3(0.0, 0.30, 0.188)
+	_torso_pivot.add_child(_front_num_lbl)
+
+	_back_num_lbl = Label3D.new()
+	_back_num_lbl.pixel_size = 0.0076
+	_back_num_lbl.font_size = 38
+	_back_num_lbl.modulate = num_col
+	_back_num_lbl.outline_modulate = num_out
+	_back_num_lbl.outline_size = 8
+	_back_num_lbl.position = Vector3(0.0, 0.28, -0.192)
+	_back_num_lbl.rotation_degrees = Vector3(0, 180, 0)
+	_torso_pivot.add_child(_back_num_lbl)
+
+	_back_name_lbl = Label3D.new()
+	_back_name_lbl.pixel_size = 0.0036
+	_back_name_lbl.font_size = 24
+	_back_name_lbl.modulate = num_col
+	_back_name_lbl.outline_modulate = num_out
+	_back_name_lbl.outline_size = 5
+	_back_name_lbl.position = Vector3(0.0, 0.48, -0.192)
+	_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
+	_torso_pivot.add_child(_back_name_lbl)
+	_refresh_back_labels()
+
+	# Articulated Athletic Legs (hip at y=0.98, total leg length = 0.98m down to cleats!)
+	var l_leg := _build_articulated_leg(Vector3(-0.135, 0.98, 0), mat_shorts, mat_skin, mat_sock, mat_sock_trim, mat_cleat, mat_cleat_trim)
+	_left_hip = l_leg[0]
+	_left_knee = l_leg[1]
+	_body_pivot.add_child(_left_hip)
+
+	var r_leg := _build_articulated_leg(Vector3(0.135, 0.98, 0), mat_shorts, mat_skin, mat_sock, mat_sock_trim, mat_cleat, mat_cleat_trim)
+	_right_hip = r_leg[0]
+	_right_knee = r_leg[1]
+	_body_pivot.add_child(_right_hip)
+
+	# Articulated Athletic Arms (with captain armband on #10 or #4)
+	var hand_mat: Material = mat_glove if is_goalkeeper else mat_skin
+	var is_captain := (jersey_number == 10 or jersey_number == 4) and not is_goalkeeper
+	var l_arm := _build_articulated_arm(Vector3(-0.315, 0.50, 0), mat_sleeve, mat_accent, mat_skin, hand_mat, is_goalkeeper, is_captain)
+	_left_shoulder = l_arm[0]
+	_left_elbow = l_arm[1]
+	_torso_pivot.add_child(_left_shoulder)
+
+	var r_arm := _build_articulated_arm(Vector3(0.315, 0.50, 0), mat_sleeve, mat_accent, mat_skin, hand_mat, is_goalkeeper, false)
+	_right_shoulder = r_arm[0]
+	_right_elbow = r_arm[1]
+	_torso_pivot.add_child(_right_shoulder)
+
+	# Athletic Neck
+	var neck := MeshInstance3D.new()
+	var nm := CylinderMesh.new()
+	nm.top_radius = 0.068
+	nm.bottom_radius = 0.078
+	nm.height = 0.15
+	nm.radial_segments = 12
+	neck.mesh = nm
+	neck.material_override = mat_skin
+	neck.position = Vector3(0, 0.62, 0.0)
+	_torso_pivot.add_child(neck)
+
+	# Realistic Proportioned Athletic Head
+	_head_pivot = Node3D.new()
+	_head_pivot.position = Vector3(0, 0.77, 0.01)
+	_torso_pivot.add_child(_head_pivot)
+
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.148
+	head_mesh.height = 0.34
+	head_mesh.radial_segments = 18
+	head_mesh.rings = 10
+	head.mesh = head_mesh
+	head.material_override = mat_skin
+	head.scale = Vector3(0.92, 1.04, 1.02)
+	_head_pivot.add_child(head)
+
+	# Subtle sculpted nose & chin/jawline
+	var nose := MeshInstance3D.new()
+	var nsm := BoxMesh.new()
+	nsm.size = Vector3(0.032, 0.056, 0.044)
+	nose.mesh = nsm
+	nose.material_override = mat_skin
+	nose.position = Vector3(0.0, -0.008, 0.145)
+	nose.rotation_degrees = Vector3(-12, 0, 0)
+	_head_pivot.add_child(nose)
+
+	for side in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var em := SphereMesh.new()
+		em.radius = 0.032
+		em.height = 0.072
+		ear.mesh = em
+		ear.material_override = mat_skin
+		ear.position = Vector3(side * 0.135, -0.005, -0.01)
+		_head_pivot.add_child(ear)
+
+		var eye_w := MeshInstance3D.new()
+		var ew_m := SphereMesh.new()
+		ew_m.radius = 0.022
+		ew_m.height = 0.036
+		eye_w.mesh = ew_m
+		eye_w.material_override = mat_white
+		eye_w.position = Vector3(side * 0.052, 0.022, 0.128)
+		_head_pivot.add_child(eye_w)
+
+		var pupil := MeshInstance3D.new()
+		var p_m := SphereMesh.new()
+		p_m.radius = 0.013
+		p_m.height = 0.024
+		pupil.mesh = p_m
+		pupil.material_override = mat_dark
+		pupil.position = Vector3(side * 0.052, 0.022, 0.144)
+		_head_pivot.add_child(pupil)
+
+		var brow := MeshInstance3D.new()
+		var b_m := BoxMesh.new()
+		b_m.size = Vector3(0.052, 0.013, 0.018)
+		brow.mesh = b_m
+		brow.material_override = mat_hair
+		brow.position = Vector3(side * 0.052, 0.052, 0.136)
+		brow.rotation_degrees = Vector3(0, 0, -side * 7.0)
+		_head_pivot.add_child(brow)
+
+	_build_hair(hair_style, mat_hair, mat_accent)
+
+
+func _build_articulated_leg(
+	hip_pos: Vector3,
+	mat_shorts: Material,
+	mat_skin: Material,
+	mat_sock: Material,
+	mat_sock_trim: Material,
+	mat_cleat: Material,
+	mat_cleat_trim: Material
+) -> Array:
+	var hip := Node3D.new()
+	hip.position = hip_pos
+
+	# Fitted athletic shorts leg
+	var cuff := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.118
+	cm.bottom_radius = 0.106
+	cm.height = 0.25
+	cm.radial_segments = 12
+	cuff.mesh = cm
+	cuff.material_override = mat_shorts
+	cuff.position = Vector3(0, -0.10, 0)
+	hip.add_child(cuff)
+
+	# Muscular athletic thigh
+	var thigh := MeshInstance3D.new()
+	var tm := CapsuleMesh.new()
+	tm.radius = 0.088
+	tm.height = 0.44
+	tm.radial_segments = 12
+	thigh.mesh = tm
+	thigh.material_override = mat_skin
+	thigh.position = Vector3(0, -0.26, 0)
+	hip.add_child(thigh)
+
+	var knee := Node3D.new()
+	knee.position = Vector3(0, -0.47, 0)
+	hip.add_child(knee)
+
+	# Knee-high football sock top trim band
+	var sock_trim := MeshInstance3D.new()
+	var stm := CylinderMesh.new()
+	stm.top_radius = 0.076
+	stm.bottom_radius = 0.074
+	stm.height = 0.055
+	stm.radial_segments = 12
+	sock_trim.mesh = stm
+	sock_trim.material_override = mat_sock_trim
+	sock_trim.position = Vector3(0, -0.06, 0)
+	knee.add_child(sock_trim)
+
+	# Sculpted calf & high sock
+	var sock := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.074
+	sm.bottom_radius = 0.056
+	sm.height = 0.36
+	sm.radial_segments = 12
+	sock.mesh = sm
+	sock.material_override = mat_sock
+	sock.position = Vector3(0, -0.26, 0)
+	knee.add_child(sock)
+
+	# Sleek aerodynamic modern football boot
+	var cleat := MeshInstance3D.new()
+	var clm := CapsuleMesh.new()
+	clm.radius = 0.062
+	clm.height = 0.31
+	clm.radial_segments = 10
+	cleat.mesh = clm
+	cleat.material_override = mat_cleat
+	cleat.rotation_degrees = Vector3(90, 0, 0)
+	cleat.position = Vector3(0, -0.46, 0.07)
+	cleat.scale = Vector3(1.12, 1.0, 0.78)
+	knee.add_child(cleat)
+
+	var stripe := MeshInstance3D.new()
+	var csm := BoxMesh.new()
+	csm.size = Vector3(0.135, 0.032, 0.14)
+	stripe.mesh = csm
+	stripe.material_override = mat_cleat_trim
+	stripe.position = Vector3(0, -0.455, 0.09)
+	knee.add_child(stripe)
+
+	return [hip, knee]
+
+
+func _build_articulated_arm(
+	shoulder_pos: Vector3,
+	mat_sleeve: Material,
+	mat_accent: Material,
+	mat_skin: Material,
+	mat_hand: Material,
+	gk_gloves: bool,
+	is_captain: bool
+) -> Array:
+	var shoulder := Node3D.new()
+	shoulder.position = shoulder_pos
+
+	# Short athletic sleeve + cuff trim
+	var sleeve := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.076
+	sm.bottom_radius = 0.066
+	sm.height = 0.22
+	sm.radial_segments = 10
+	sleeve.mesh = sm
+	sleeve.material_override = mat_sleeve
+	sleeve.position = Vector3(0, -0.09, 0)
+	shoulder.add_child(sleeve)
+
+	var sc := MeshInstance3D.new()
+	var scm := CylinderMesh.new()
+	scm.top_radius = 0.068
+	scm.bottom_radius = 0.068
+	scm.height = 0.032
+	scm.radial_segments = 10
+	sc.mesh = scm
+	sc.material_override = mat_accent
+	sc.position = Vector3(0, -0.19, 0)
+	shoulder.add_child(sc)
+
+	if is_captain:
+		var band := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.070
+		bm.bottom_radius = 0.070
+		bm.height = 0.048
+		bm.radial_segments = 10
+		band.mesh = bm
+		band.material_override = _make_stylized_mat(Color(0.96, 0.78, 0.14), 0.35, false, 0.2)
+		band.position = Vector3(0, -0.23, 0)
+		shoulder.add_child(band)
+
+	var bicep := MeshInstance3D.new()
+	var bpm := CapsuleMesh.new()
+	bpm.radius = 0.056
+	bpm.height = 0.20
+	bpm.radial_segments = 10
+	bicep.mesh = bpm
+	bicep.material_override = mat_sleeve if gk_gloves else mat_skin
+	bicep.position = Vector3(0, -0.21, 0)
+	shoulder.add_child(bicep)
+
+	var elbow := Node3D.new()
+	elbow.position = Vector3(0, -0.30, 0)
+	shoulder.add_child(elbow)
+
+	var forearm := MeshInstance3D.new()
+	var fm := CapsuleMesh.new()
+	fm.radius = 0.048
+	fm.height = 0.26
+	fm.radial_segments = 10
+	forearm.mesh = fm
+	forearm.material_override = mat_sleeve if gk_gloves else mat_skin
+	forearm.position = Vector3(0, -0.13, 0)
+	elbow.add_child(forearm)
+
+	var hand := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.072 if gk_gloves else 0.052
+	hm.height = 0.15 if gk_gloves else 0.11
+	hand.mesh = hm
+	hand.material_override = mat_hand
+	hand.position = Vector3(0, -0.28, 0.015)
+	elbow.add_child(hand)
+
+	return [shoulder, elbow]
+
+
+func _build_hair(style: int, mat_hair: Material, mat_band: Material) -> void:
+	if style == 6:
+		# Clean athletic buzz cut
+		var buzz := MeshInstance3D.new()
+		var bm0 := SphereMesh.new()
+		bm0.radius = 0.146
+		bm0.height = 0.19
+		buzz.mesh = bm0
+		buzz.material_override = mat_hair
+		buzz.position = Vector3(0, 0.07, -0.015)
+		buzz.scale = Vector3(0.93, 1.0, 1.01)
+		_head_pivot.add_child(buzz)
+		return
+
+	var cap := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 0.150
+	cm.height = 0.22
+	cm.radial_segments = 14
+	cm.rings = 8
+	cap.mesh = cm
+	cap.material_override = mat_hair
+	cap.position = Vector3(0, 0.068, -0.015)
+	cap.scale = Vector3(0.94, 1.02, 1.02)
+	_head_pivot.add_child(cap)
+
+	match style:
+		0: # Modern textured fade / quiff
+			var quiff := MeshInstance3D.new()
+			var qm := BoxMesh.new()
+			qm.size = Vector3(0.16, 0.075, 0.18)
+			quiff.mesh = qm
+			quiff.material_override = mat_hair
+			quiff.position = Vector3(0.0, 0.155, 0.025)
+			quiff.rotation_degrees = Vector3(-10, 0, 0)
+			_head_pivot.add_child(quiff)
+		1: # Athletic curly / afro top
+			for off in [Vector3(-0.075, 0.15, 0.02), Vector3(0.0, 0.175, 0.03), Vector3(0.075, 0.15, 0.02), Vector3(0, 0.15, -0.05)]:
+				var puff := MeshInstance3D.new()
+				var pm := SphereMesh.new()
+				pm.radius = 0.068
+				pm.height = 0.12
+				puff.mesh = pm
+				puff.material_override = mat_hair
+				puff.position = off
+				_head_pivot.add_child(puff)
+		2: # Sports headband
+			var band := MeshInstance3D.new()
+			var bm := TorusMesh.new()
+			bm.inner_radius = 0.132
+			bm.outer_radius = 0.156
+			band.mesh = bm
+			band.material_override = mat_band
+			band.position = Vector3(0, 0.075, 0.0)
+			band.rotation_degrees = Vector3(8, 0, 0)
+			_head_pivot.add_child(band)
+		3: # Athletic tapered mohawk
+			var crest := MeshInstance3D.new()
+			var crm := BoxMesh.new()
+			crm.size = Vector3(0.055, 0.09, 0.22)
+			crest.mesh = crm
+			crest.material_override = mat_hair
+			crest.position = Vector3(0, 0.165, 0.0)
+			_head_pivot.add_child(crest)
+		4: # Classic side-part slick back
+			var fringe := MeshInstance3D.new()
+			var fm := BoxMesh.new()
+			fm.size = Vector3(0.18, 0.06, 0.14)
+			fringe.mesh = fm
+			fringe.material_override = mat_hair
+			fringe.position = Vector3(0.02, 0.125, 0.05)
+			fringe.rotation_degrees = Vector3(8, 0, -8)
+			_head_pivot.add_child(fringe)
+		5: # Athletic top bun / ponytail
+			var bun := MeshInstance3D.new()
+			var bnm := SphereMesh.new()
+			bnm.radius = 0.058
+			bnm.height = 0.10
+			bun.mesh = bnm
+			bun.material_override = mat_hair
+			bun.position = Vector3(0, 0.11, -0.145)
+			_head_pivot.add_child(bun)
+
+
+func set_selected(active: bool) -> void:
+	if _select_ring != null:
+		_select_ring.visible = active and not is_sent_off
+	if _select_arrow != null:
+		_select_arrow.visible = active and not is_sent_off
+
+
+func set_pass_target(active: bool) -> void:
+	if _target_ring != null:
+		_target_ring.visible = active and not is_sent_off
+
+
+func set_second_presser(active: bool) -> void:
+	if _press_ring != null:
+		_press_ring.visible = active and not is_sent_off
+
+
+func trigger_kick(is_shot := false) -> void:
+	_kick_is_shot = is_shot
+	_kick_duration = 0.38 if is_shot else 0.28
+	_kick_timer = _kick_duration
+
+
+func trigger_tackle() -> void:
+	_tackle_timer = 0.44
+
+
+func trigger_skill_move() -> void:
+	_skill_timer = 0.42
+	skill_cooldown = 1.1
+
+
+func is_doing_skill() -> bool:
+	return _skill_timer > 0.0
+
+
+func trigger_dive(lateral_dir: float) -> void:
+	_dive_dir = 1.0 if lateral_dir >= 0.0 else -1.0
+	_dive_timer = 0.72
+
+
+func is_diving() -> bool:
+	return _dive_timer > 0.0
+
+
+func reset_pose() -> void:
+	_kick_timer = 0.0
+	_tackle_timer = 0.0
+	_skill_timer = 0.0
+	_dive_timer = 0.0
+	stun_timer = 0.0
+	is_sprinting = false
+	has_ball = false
+	velocity = Vector3.ZERO
+	facing_dir = Vector3(1.0 if team_id == 0 else -1.0, 0.0, 0.0)
+	if _visual_root != null:
+		_visual_root.rotation.y = atan2(facing_dir.x, facing_dir.z)
+	if _body_pivot != null:
+		_body_pivot.position = Vector3.ZERO
+		_body_pivot.rotation = Vector3.ZERO
+	if _torso_pivot != null:
+		_torso_pivot.rotation = Vector3.ZERO
+	if _use_glb_rig and _anim_player != null and _anim_player.has_animation("walk"):
+		_anim_player.play("walk")
+		_anim_player.seek(0.0, true)
+		_current_anim = "walk"
+
+
+func _play_glb_anim(anim_name: String, blend := 0.14) -> void:
+	if _anim_player == null or not _anim_player.has_animation(anim_name):
+		return
+	if _current_anim != anim_name:
+		_anim_player.play(anim_name, blend)
+		_current_anim = anim_name
+
+
+func _add_bone_rot(bone_idx: int, euler: Vector3) -> void:
+	if _skel == null or bone_idx < 0:
+		return
+	var cur := _skel.get_bone_pose_rotation(bone_idx)
+	_skel.set_bone_pose_rotation(bone_idx, cur * Quaternion.from_euler(euler))
+
+
+func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, conceded: bool) -> void:
+	# 1. Varied Goal Celebrations (5 styles)
+	if celebrating:
+		_run_phase += delta * 11.2
+		var jump := absf(sin(_run_phase))
+		_play_glb_anim("run", 0.12)
+		if _anim_player != null:
+			_anim_player.advance(delta * 1.15)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 10.0))
+		match _celeb_style % 5:
+			0: # Fist-pump jumps
+				_body_pivot.position.y = jump * 0.52
+				_body_pivot.rotation.x = -0.08
+				_add_bone_rot(_b_l_arm, Vector3(-1.35, 0.0, -0.55))
+				_add_bone_rot(_b_r_arm, Vector3(-1.35, 0.0, 0.55))
+				_add_bone_rot(_b_spine, Vector3(-0.18, 0.0, 0.0))
+			1: # Airplane arms spin
+				_body_pivot.position.y = jump * 0.28
+				_visual_root.rotation.y += delta * 4.2
+				_add_bone_rot(_b_l_arm, Vector3(0.0, 0.0, -1.15))
+				_add_bone_rot(_b_r_arm, Vector3(0.0, 0.0, 1.15))
+			2: # Knee slide pose
+				_body_pivot.position.y = -0.34
+				_body_pivot.rotation.x = -0.26
+				_add_bone_rot(_b_l_upleg, Vector3(0.85, 0.0, 0.0))
+				_add_bone_rot(_b_r_upleg, Vector3(0.85, 0.0, 0.0))
+				_add_bone_rot(_b_l_leg, Vector3(-1.45, 0.0, 0.0))
+				_add_bone_rot(_b_r_leg, Vector3(-1.45, 0.0, 0.0))
+				_add_bone_rot(_b_l_arm, Vector3(-1.1, 0.0, -0.75))
+				_add_bone_rot(_b_r_arm, Vector3(-1.1, 0.0, 0.75))
+			3: # Confident hero jump
+				_body_pivot.position.y = jump * 0.44
+				_add_bone_rot(_b_l_arm, Vector3(-0.95, 0.45, 0.25))
+				_add_bone_rot(_b_r_arm, Vector3(-0.95, -0.45, -0.25))
+			_: # Acrobatic cheer hop
+				_body_pivot.position.y = jump * 0.64
+				_add_bone_rot(_b_l_arm, Vector3(-1.55, 0.0, -0.45))
+				_add_bone_rot(_b_r_arm, Vector3(-1.20, 0.0, 0.55))
+		return
+
+	# 2. Conceded Goal Reaction (dejected posture)
+	if conceded:
+		_play_glb_anim("walk", 0.18)
+		if _anim_player != null:
+			_anim_player.seek(0.0, true)
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, -0.05, minf(1.0, delta * 8.0))
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.08, minf(1.0, delta * 6.0))
+		_add_bone_rot(_b_spine, Vector3(0.28, 0.0, 0.0))
+		_add_bone_rot(_b_head, Vector3(0.32, 0.0, 0.0))
+		return
+
+	# 3. 360 Ruleta / Skill Move Spin
+	if _skill_timer > 0.0:
+		_skill_timer = maxf(0.0, _skill_timer - delta)
+		_play_glb_anim("run", 0.08)
+		if _anim_player != null:
+			_anim_player.advance(delta * 1.45)
+		_visual_root.rotation.y += delta * (TAU / 0.42)
+		_body_pivot.position.y = 0.14 * sin((_skill_timer / 0.42) * PI)
+		return
+
+	# 4. Goalkeeper Lateral Dive Animation
+	if _dive_timer > 0.0:
+		_dive_timer = maxf(0.0, _dive_timer - delta)
+		var norm_t := 1.0 - (_dive_timer / 0.72)
+		var arc := sin(minf(1.0, norm_t * 1.25) * PI)
+		var roll := _dive_dir * 1.32 * sin(minf(1.0, norm_t * 1.35) * PI * 0.5)
+		if norm_t > 0.72:
+			roll = lerpf(_dive_dir * 1.32, 0.0, (norm_t - 0.72) / 0.28)
+		_play_glb_anim("walk", 0.08)
+		if _anim_player != null:
+			_anim_player.seek(0.0, true)
+		_body_pivot.rotation.z = roll
+		_body_pivot.position.y = 0.22 + arc * 0.50
+		_add_bone_rot(_b_l_arm, Vector3(-1.55, 0.0, -0.25))
+		_add_bone_rot(_b_r_arm, Vector3(-1.55, 0.0, 0.25))
+		_add_bone_rot(_b_spine, Vector3(0.10, 0.0, 0.0))
+		return
+
+	_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
+
+	# 5. Slide / Lunge Tackle Animation
+	if _tackle_timer > 0.0:
+		_tackle_timer = maxf(0.0, _tackle_timer - delta)
+		var t_arc := sin((_tackle_timer / 0.44) * PI)
+		_play_glb_anim("walk", 0.08)
+		if _anim_player != null:
+			_anim_player.seek(0.0, true)
+		_body_pivot.position.y = -0.38 * t_arc
+		_body_pivot.rotation.x = -0.72 * t_arc
+		_add_bone_rot(_b_r_upleg, Vector3(1.15 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_upleg, Vector3(-0.35 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_l_leg, Vector3(-1.10 * t_arc, 0.0, 0.0))
+		_add_bone_rot(_b_spine, Vector3(0.24 * t_arc, 0.0, 0.0))
+		return
+
+	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))
+
+	# 6. Running / Sprinting / Walking native GLB playback
+	if horiz_speed > 0.35:
+		var sprint_factor := clampf((horiz_speed - move_speed * 0.85) / maxf(1.0, sprint_speed - move_speed * 0.85), 0.0, 1.0)
+		if is_sprinting:
+			sprint_factor = maxf(sprint_factor, 0.78)
+		if horiz_speed > move_speed * 0.52 or is_sprinting:
+			_play_glb_anim("run", 0.14)
+			var spd := lerpf(0.88, 1.48, sprint_factor)
+			if _anim_player != null:
+				_anim_player.advance(delta * spd)
+		else:
+			_play_glb_anim("walk", 0.14)
+			var spd := clampf(horiz_speed / 4.2, 0.65, 1.35)
+			if _anim_player != null:
+				_anim_player.advance(delta * spd)
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
+		_add_bone_rot(_b_spine, Vector3(lerpf(0.06, 0.22, sprint_factor), 0.0, 0.0))
+	else:
+		# 7. Athletic Idle / Goalkeeper Ready Stance (uses walk t=0.0 so never T-pose!)
+		_play_glb_anim("walk", 0.18)
+		if _anim_player != null:
+			_anim_player.seek(0.0, true)
+		var breath := sin(_idle_phase) * 0.022
+		var gk_crouch := -0.10 if is_goalkeeper else 0.0
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + breath * 0.4, minf(1.0, delta * 8.0))
+		if is_goalkeeper:
+			_add_bone_rot(_b_spine, Vector3(0.20, 0.0, 0.0))
+			_add_bone_rot(_b_l_upleg, Vector3(0.24, 0.0, 0.0))
+			_add_bone_rot(_b_r_upleg, Vector3(0.24, 0.0, 0.0))
+			_add_bone_rot(_b_l_leg, Vector3(-0.42, 0.0, 0.0))
+			_add_bone_rot(_b_r_leg, Vector3(-0.42, 0.0, 0.0))
+			_add_bone_rot(_b_l_arm, Vector3(-0.55, 0.0, -0.32))
+			_add_bone_rot(_b_r_arm, Vector3(-0.55, 0.0, 0.32))
+		else:
+			_add_bone_rot(_b_spine, Vector3(0.04 + breath, 0.0, 0.0))
+
+	# 8. Kick / Pass / Power Shot procedural bone overlay (works both standing & on the run!)
+	if _kick_timer > 0.0:
+		_kick_timer = maxf(0.0, _kick_timer - delta)
+		var prog := 1.0 - (_kick_timer / maxf(0.01, _kick_duration))
+		var amp := 1.38 if _kick_is_shot else 0.96
+		var leg_swing: float
+		var knee_bend: float
+		var torso_twist: float
+		if prog < 0.34:
+			var w := prog / 0.34
+			leg_swing = lerpf(0.0, -0.78 * amp, w) # Wind-up back
+			knee_bend = lerpf(0.0, -0.95, w)
+			torso_twist = -0.32 * w
+		else:
+			var f := (prog - 0.34) / 0.66
+			var snap := sin(f * PI)
+			leg_swing = lerpf(-0.78 * amp, 1.18 * amp, minf(1.0, f * 1.45)) * (1.0 - f * 0.32) # Strike forward
+			knee_bend = lerpf(-0.85, -0.08, minf(1.0, f * 1.6))
+			torso_twist = 0.38 * snap
+		_add_bone_rot(_b_r_upleg, Vector3(leg_swing, 0.0, 0.0))
+		_add_bone_rot(_b_r_leg, Vector3(knee_bend, 0.0, 0.0))
+		_add_bone_rot(_b_spine, Vector3(0.14 * sin(prog * PI), torso_twist, 0.0))
+		_add_bone_rot(_b_l_arm, Vector3(-0.55 * sin(prog * PI), 0.0, -0.45 * sin(prog * PI)))
+		_body_pivot.position.y = maxf(_body_pivot.position.y, 0.08 * sin(prog * PI))
+
+
+func update_animation(delta: float, celebrating := false, conceded := false) -> void:
+	if is_sent_off:
+		visible = false
+		return
+	visible = true
+
+	if tackle_cooldown > 0.0:
+		tackle_cooldown = maxf(0.0, tackle_cooldown - delta)
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - delta)
+	if skill_cooldown > 0.0:
+		skill_cooldown = maxf(0.0, skill_cooldown - delta)
+
+	# Live stamina drain & recovery
+	if is_sprinting and not is_goalkeeper:
+		stamina = maxf(0.08, stamina - delta * 0.042)
+	elif velocity.length() < 1.2:
+		stamina = minf(1.0, stamina + delta * 0.025)
+	else:
+		stamina = minf(1.0, stamina + delta * 0.008)
+
+	_idle_phase += delta * 2.8
+
+	if _select_arrow != null and _select_arrow.visible:
+		_select_arrow.position.y = 2.55 + sin(_idle_phase * 2.2) * 0.14
+		_select_arrow.rotation.y += delta * 2.4
+
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	if horiz_speed > 0.30 and _dive_timer <= 0.0 and _skill_timer <= 0.0:
+		facing_dir = Vector3(velocity.x, 0.0, velocity.z).normalized()
+		var target_yaw := atan2(facing_dir.x, facing_dir.z)
+		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_yaw, minf(1.0, delta * 15.0))
+
+	if _use_glb_rig:
+		_update_glb_animation(delta, horiz_speed, celebrating, conceded)
+		return
+
+	# 1. Varied Goal Celebrations (5 styles) & Conceded Reaction
+	if celebrating:
+		_run_phase += delta * 11.5
+		var jump := absf(sin(_run_phase))
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 10.0)
+		match _celeb_style % 5:
+			0: # Fist-pump jumps
+				_body_pivot.position.y = jump * 0.58
+				_body_pivot.rotation.x = -0.10
+				_left_shoulder.rotation = Vector3(-2.5 + sin(_run_phase) * 0.25, 0.0, 0.35)
+				_right_shoulder.rotation = Vector3(-2.5 - sin(_run_phase) * 0.25, 0.0, -0.35)
+				_left_elbow.rotation.x = -0.55
+				_right_elbow.rotation.x = -0.55
+			1: # Airplane arms spin
+				_body_pivot.position.y = jump * 0.32
+				_visual_root.rotation.y += delta * 4.2
+				_left_shoulder.rotation = Vector3(-0.15, 0.0, 1.38)
+				_right_shoulder.rotation = Vector3(-0.15, 0.0, -1.38)
+				_left_elbow.rotation.x = -0.1
+				_right_elbow.rotation.x = -0.1
+			2: # Knee slide pose!
+				_body_pivot.position.y = -0.26
+				_body_pivot.rotation.x = -0.22
+				_left_hip.rotation.x = -0.95
+				_right_hip.rotation.x = -0.95
+				_left_knee.rotation.x = 1.65
+				_right_knee.rotation.x = 1.65
+				_left_shoulder.rotation = Vector3(-1.4, 0.0, 1.05)
+				_right_shoulder.rotation = Vector3(-1.4, 0.0, -1.05)
+				return
+			3: # Confident arms-crossed hero jump
+				_body_pivot.position.y = jump * 0.45
+				_left_shoulder.rotation = Vector3(-0.85, 0.45, -0.45)
+				_right_shoulder.rotation = Vector3(-0.85, -0.45, 0.45)
+				_left_elbow.rotation.x = -1.25
+				_right_elbow.rotation.x = -1.25
+			_: # Acrobatic cheer hop
+				_body_pivot.position.y = jump * 0.72
+				_left_shoulder.rotation = Vector3(-2.7, 0.0, 0.50)
+				_right_shoulder.rotation = Vector3(-2.0, 0.0, -0.55)
+				_left_elbow.rotation.x = -0.35
+				_right_elbow.rotation.x = -0.75
+		_left_hip.rotation.x = -jump * 0.45
+		_right_hip.rotation.x = jump * 0.35
+		_left_knee.rotation.x = jump * 0.75
+		_right_knee.rotation.x = jump * 0.65
+		return
+
+	if conceded:
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, -0.06, delta * 8.0)
+		_torso_pivot.rotation.x = lerpf(_torso_pivot.rotation.x, 0.28, delta * 6.0)
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.32, delta * 6.0)
+		_left_shoulder.rotation = _left_shoulder.rotation.lerp(Vector3(0.12, 0.0, 0.18), delta * 8.0)
+		_right_shoulder.rotation = _right_shoulder.rotation.lerp(Vector3(0.12, 0.0, -0.18), delta * 8.0)
+		_left_hip.rotation.x = lerpf(_left_hip.rotation.x, 0.0, delta * 8.0)
+		_right_hip.rotation.x = lerpf(_right_hip.rotation.x, 0.0, delta * 8.0)
+		return
+
+	# 2. Skill Move 360 Ruleta / Dribble Burst
+	if _skill_timer > 0.0:
+		_skill_timer = maxf(0.0, _skill_timer - delta)
+		_visual_root.rotation.y += delta * (TAU / 0.42)
+		_body_pivot.position.y = 0.14 * sin((_skill_timer / 0.42) * PI)
+		_left_shoulder.rotation = Vector3(-0.3, 0.0, 0.9)
+		_right_shoulder.rotation = Vector3(-0.3, 0.0, -0.9)
+		return
+
+	# 3. Goalkeeper Lateral Dive Animation
+	if _dive_timer > 0.0:
+		_dive_timer = maxf(0.0, _dive_timer - delta)
+		var norm_t := 1.0 - (_dive_timer / 0.72)
+		var arc := sin(minf(1.0, norm_t * 1.25) * PI)
+		var roll := _dive_dir * 1.32 * sin(minf(1.0, norm_t * 1.35) * PI * 0.5)
+		if norm_t > 0.72:
+			roll = lerpf(_dive_dir * 1.32, 0.0, (norm_t - 0.72) / 0.28)
+		_body_pivot.rotation.z = roll
+		_body_pivot.position.y = 0.25 + arc * 0.52
+		_torso_pivot.rotation.x = 0.12
+		_left_shoulder.rotation = Vector3(-2.75, 0.0, 0.22)
+		_right_shoulder.rotation = Vector3(-2.75, 0.0, -0.22)
+		_left_elbow.rotation.x = -0.15
+		_right_elbow.rotation.x = -0.15
+		_left_hip.rotation.x = 0.22
+		_right_hip.rotation.x = -0.18
+		_left_knee.rotation.x = 0.28
+		_right_knee.rotation.x = 0.20
+		return
+
+	_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
+
+	# 4. Slide / Lunge Tackle Animation
+	if _tackle_timer > 0.0:
+		_tackle_timer = maxf(0.0, _tackle_timer - delta)
+		var t_arc := sin((_tackle_timer / 0.44) * PI)
+		_body_pivot.position.y = -0.34 * t_arc
+		_body_pivot.rotation.x = -0.64 * t_arc
+		_torso_pivot.rotation.x = 0.25 * t_arc
+		_right_hip.rotation.x = -1.30 * t_arc
+		_right_knee.rotation.x = 0.10 * t_arc
+		_left_hip.rotation.x = 0.45 * t_arc
+		_left_knee.rotation.x = 1.18 * t_arc
+		_left_shoulder.rotation = Vector3(0.4 * t_arc, 0.0, 0.78 * t_arc)
+		_right_shoulder.rotation = Vector3(-0.6 * t_arc, 0.0, -0.58 * t_arc)
+		return
+
+	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))
+
+	# 5. Kick / Pass / Power Shot Wind-up & Follow-through
+	if _kick_timer > 0.0:
+		_kick_timer = maxf(0.0, _kick_timer - delta)
+		var prog := 1.0 - (_kick_timer / maxf(0.01, _kick_duration))
+		var amp := 1.48 if _kick_is_shot else 1.05
+		var leg_swing: float
+		var knee_bend: float
+		var torso_twist: float
+		if prog < 0.34:
+			var w := prog / 0.34
+			leg_swing = lerpf(0.0, 0.85 * amp, w)
+			knee_bend = lerpf(0.15, 1.10, w)
+			torso_twist = -0.35 * w
+		else:
+			var f := (prog - 0.34) / 0.66
+			var snap := sin(f * PI)
+			leg_swing = lerpf(0.85 * amp, -1.28 * amp, minf(1.0, f * 1.45)) * (1.0 - f * 0.35)
+			knee_bend = lerpf(0.95, 0.10, minf(1.0, f * 1.6))
+			torso_twist = 0.42 * snap
+
+		_right_hip.rotation.x = leg_swing
+		_right_knee.rotation.x = knee_bend
+		_left_hip.rotation.x = -0.25 * sin(prog * PI)
+		_left_knee.rotation.x = 0.25 * sin(prog * PI)
+		_torso_pivot.rotation.y = torso_twist
+		_torso_pivot.rotation.x = 0.18 * sin(prog * PI) if _kick_is_shot else 0.08 * sin(prog * PI)
+		_left_shoulder.rotation = Vector3(-0.85 * sin(prog * PI), 0.0, 0.55 * sin(prog * PI))
+		_right_shoulder.rotation = Vector3(0.65 * sin(prog * PI), 0.0, -0.35 * sin(prog * PI))
+		_body_pivot.position.y = 0.10 * sin(prog * PI)
+		return
+
+	# 6. Running / Sprinting / Dribbling Cycle
+	if horiz_speed > 0.35:
+		var sprint_factor := clampf((horiz_speed - move_speed * 0.85) / maxf(1.0, sprint_speed - move_speed * 0.85), 0.0, 1.0)
+		if is_sprinting:
+			sprint_factor = maxf(sprint_factor, 0.78)
+		var freq := lerpf(8.5, 15.2, sprint_factor) + horiz_speed * 0.42
+		if has_ball:
+			freq *= 1.08
+		_run_phase += delta * freq
+
+		var s := sin(_run_phase)
+		var c := cos(_run_phase)
+		var stride_amp := lerpf(0.68, 1.12, sprint_factor)
+		if has_ball:
+			stride_amp *= 0.86
+
+		_left_hip.rotation.x = s * stride_amp
+		_right_hip.rotation.x = -s * stride_amp
+
+		var knee_amp := lerpf(0.75, 1.25, sprint_factor)
+		_left_knee.rotation.x = maxf(0.08, -c * knee_amp + 0.22)
+		_right_knee.rotation.x = maxf(0.08, c * knee_amp + 0.22)
+
+		var arm_amp := lerpf(0.62, 1.05, sprint_factor)
+		_left_shoulder.rotation = Vector3(-s * arm_amp, 0.0, lerpf(0.14, 0.26, sprint_factor))
+		_right_shoulder.rotation = Vector3(s * arm_amp, 0.0, -lerpf(0.14, 0.26, sprint_factor))
+		var elbow_bend := lerpf(-0.55, -1.05, sprint_factor)
+		_left_elbow.rotation.x = elbow_bend
+		_right_elbow.rotation.x = elbow_bend
+
+		_torso_pivot.rotation.x = lerpf(0.10, 0.26, sprint_factor)
+		_torso_pivot.rotation.y = s * lerpf(0.08, 0.16, sprint_factor)
+		_head_pivot.rotation.x = -_torso_pivot.rotation.x * 0.55
+		_body_pivot.position.y = absf(c) * lerpf(0.09, 0.16, sprint_factor)
+		return
+
+	# 7. Idle / Goalkeeper Ready Stance
+	var breath := sin(_idle_phase) * 0.025
+	var gk_crouch := -0.09 if is_goalkeeper else 0.0
+	_body_pivot.position.y = lerpf(_body_pivot.position.y, gk_crouch + breath, minf(1.0, delta * 8.0))
+	_torso_pivot.rotation.x = lerpf(_torso_pivot.rotation.x, 0.16 if is_goalkeeper else 0.02, minf(1.0, delta * 8.0))
+	_torso_pivot.rotation.y = lerpf(_torso_pivot.rotation.y, 0.0, minf(1.0, delta * 8.0))
+	_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.0, minf(1.0, delta * 8.0))
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, -0.18 if is_goalkeeper else 0.0, minf(1.0, delta * 10.0))
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, -0.18 if is_goalkeeper else 0.0, minf(1.0, delta * 10.0))
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, 0.34 if is_goalkeeper else 0.04, minf(1.0, delta * 10.0))
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, 0.34 if is_goalkeeper else 0.04, minf(1.0, delta * 10.0))
+	var idle_arm := Vector3(-0.45, 0.0, 0.38) if is_goalkeeper else Vector3(0.0, 0.0, 0.14 + breath)
+	var idle_arm_r := Vector3(-0.45, 0.0, -0.38) if is_goalkeeper else Vector3(0.0, 0.0, -0.14 - breath)
+	_left_shoulder.rotation = _left_shoulder.rotation.lerp(idle_arm, minf(1.0, delta * 8.0))
+	_right_shoulder.rotation = _right_shoulder.rotation.lerp(idle_arm_r, minf(1.0, delta * 8.0))
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, -0.75 if is_goalkeeper else -0.15, minf(1.0, delta * 8.0))
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, -0.75 if is_goalkeeper else -0.15, minf(1.0, delta * 8.0))

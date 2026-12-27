@@ -1,0 +1,853 @@
+extends Node
+## Shared Sports-Broadcast UI theme, typography hierarchy, glassmorphic panels,
+## stat bars, settings modal helper, and rich procedural club crest renderer.
+
+const COL_BG_DARK := Color(0.032, 0.052, 0.095, 1.0)
+const COL_PANEL := Color(0.068, 0.104, 0.180, 0.94)
+const COL_PANEL_GLASS := Color(0.055, 0.088, 0.155, 0.86)
+const COL_PANEL_LIGHT := Color(0.105, 0.158, 0.265, 0.96)
+const COL_BORDER := Color(0.24, 0.36, 0.56, 0.72)
+const COL_BORDER_BRIGHT := Color(0.42, 0.62, 0.88, 0.85)
+const COL_ACCENT := Color(0.055, 0.920, 0.525, 1.0)       # Electric pitch emerald
+const COL_ACCENT_DARK := Color(0.028, 0.540, 0.300, 1.0)
+const COL_GOLD := Color(0.980, 0.745, 0.190, 1.0)         # Championship gold
+const COL_DANGER := Color(0.945, 0.255, 0.320, 1.0)
+const COL_INFO := Color(0.215, 0.680, 0.990, 1.0)
+const COL_PURPLE := Color(0.620, 0.380, 0.960, 1.0)
+const COL_TEXT := Color(0.965, 0.976, 0.992, 1.0)
+const COL_TEXT_MUTED := Color(0.610, 0.700, 0.840, 1.0)
+
+var theme_main: Theme
+var font_bold: FontVariation
+var font_regular: FontVariation
+var font_mono: FontVariation
+var is_touch := false
+
+
+func _ready() -> void:
+	is_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	font_bold = _make_font("res://assets/fonts/ChakraPetch-Bold.ttf")
+	font_regular = _make_font("res://assets/fonts/ChakraPetch-Regular.ttf")
+	font_mono = _make_font("res://assets/fonts/SpaceMono-Bold.ttf")
+	theme_main = _build_theme()
+
+
+func _make_font(ttf_path: String) -> FontVariation:
+	var fv := FontVariation.new()
+	if ResourceLoader.exists(ttf_path):
+		fv.base_font = load(ttf_path)
+	elif ResourceLoader.exists("res://assets/fonts/ChakraPetch-Bold.ttf"):
+		fv.base_font = load("res://assets/fonts/ChakraPetch-Bold.ttf")
+	var fallbacks: Array[Font] = []
+	if ResourceLoader.exists("res://assets/fonts/NotoSansSymbols2-Regular.ttf"):
+		fallbacks.append(load("res://assets/fonts/NotoSansSymbols2-Regular.ttf"))
+	if ResourceLoader.exists("res://assets/fonts/NotoEmoji-Regular.ttf"):
+		fallbacks.append(load("res://assets/fonts/NotoEmoji-Regular.ttf"))
+	fv.fallbacks = fallbacks
+	return fv
+
+
+func _build_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = font_regular
+	t.default_font_size = 18 if is_touch else 15
+
+	# PanelContainer (glassmorphic dark slate with subtle elevation shadow)
+	var panel_sb := make_panel_style(COL_PANEL, COL_BORDER, 12, 16, 12, 1, true)
+	t.set_stylebox("panel", "PanelContainer", panel_sb)
+
+	# Button
+	var btn_normal := make_panel_style(Color(0.110, 0.168, 0.285, 0.96), Color(0.28, 0.43, 0.66, 0.78), 10, 14, 9, 1)
+	var btn_hover := make_panel_style(Color(0.165, 0.245, 0.400, 1.0), COL_ACCENT, 10, 14, 9, 2)
+	var btn_pressed := make_panel_style(Color(0.075, 0.125, 0.215, 1.0), COL_ACCENT, 10, 14, 9, 2)
+	var btn_disabled := make_panel_style(Color(0.07, 0.09, 0.14, 0.58), Color(0.2, 0.24, 0.32, 0.38), 10, 14, 9, 1)
+	t.set_stylebox("normal", "Button", btn_normal)
+	t.set_stylebox("hover", "Button", btn_hover)
+	t.set_stylebox("pressed", "Button", btn_pressed)
+	t.set_stylebox("focus", "Button", btn_hover)
+	t.set_stylebox("disabled", "Button", btn_disabled)
+	t.set_font("font", "Button", font_bold)
+	t.set_font_size("font_size", "Button", 19 if is_touch else 15)
+	t.set_color("font_color", "Button", COL_TEXT)
+	t.set_color("font_hover_color", "Button", Color.WHITE)
+	t.set_color("font_pressed_color", "Button", COL_ACCENT)
+	t.set_color("font_disabled_color", "Button", Color(0.48, 0.54, 0.64, 0.7))
+
+	# Label
+	t.set_font("font", "Label", font_regular)
+	t.set_color("font_color", "Label", COL_TEXT)
+
+	# RichTextLabel
+	t.set_font("normal_font", "RichTextLabel", font_regular)
+	t.set_font("bold_font", "RichTextLabel", font_bold)
+	t.set_color("default_color", "RichTextLabel", COL_TEXT)
+
+	# LineEdit
+	var le_sb := make_panel_style(Color(0.05, 0.08, 0.15, 0.96), COL_BORDER, 8, 12, 8, 1)
+	var le_focus := make_panel_style(Color(0.06, 0.10, 0.18, 1.0), COL_ACCENT, 8, 12, 8, 2)
+	t.set_stylebox("normal", "LineEdit", le_sb)
+	t.set_stylebox("focus", "LineEdit", le_focus)
+	t.set_font("font", "LineEdit", font_regular)
+	t.set_color("font_color", "LineEdit", COL_TEXT)
+
+	# OptionButton
+	t.set_font("font", "OptionButton", font_bold)
+	t.set_color("font_color", "OptionButton", COL_TEXT)
+
+	# ProgressBar
+	var pb_bg := make_panel_style(Color(0.045, 0.075, 0.135, 0.94), COL_BORDER, 6, 2, 2, 1)
+	var pb_fill := make_panel_style(COL_ACCENT, Color.TRANSPARENT, 6, 2, 2, 0)
+	t.set_stylebox("background", "ProgressBar", pb_bg)
+	t.set_stylebox("fill", "ProgressBar", pb_fill)
+
+	# HSlider
+	var sl_bg := make_panel_style(Color(0.08, 0.12, 0.22, 0.95), COL_BORDER, 4, 0, 4, 1)
+	var sl_fill := make_panel_style(COL_ACCENT, Color.TRANSPARENT, 4, 0, 4, 0)
+	t.set_stylebox("slider", "HSlider", sl_bg)
+	t.set_stylebox("grabber_area", "HSlider", sl_fill)
+	t.set_stylebox("grabber_area_highlight", "HSlider", sl_fill)
+
+	return t
+
+
+func make_panel_style(
+	bg: Color,
+	border: Color,
+	radius := 12,
+	pad_h := 14,
+	pad_v := 10,
+	border_w := 2,
+	with_shadow := false
+) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = border_w
+	sb.border_width_right = border_w
+	sb.border_width_top = border_w
+	sb.border_width_bottom = border_w
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.corner_radius_bottom_left = radius
+	sb.corner_radius_bottom_right = radius
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	if with_shadow:
+		sb.shadow_color = Color(0.0, 0.01, 0.04, 0.42)
+		sb.shadow_size = 8
+		sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+
+func make_accent_card_style(accent: Color, bg: Color = COL_PANEL_GLASS, radius := 12, pad_h := 16, pad_v := 12) -> StyleBoxFlat:
+	var sb := make_panel_style(bg, Color(accent.r, accent.g, accent.b, 0.45), radius, pad_h, pad_v, 1, true)
+	sb.border_width_left = 4
+	sb.border_color = accent
+	return sb
+
+
+func style_primary_button(btn: Button, accent: Color = COL_ACCENT, text_col: Color = Color(0.025, 0.06, 0.11, 1.0)) -> void:
+	var normal := make_panel_style(accent, accent.lightened(0.28), 10, 16, 10, 2, true)
+	var hover := make_panel_style(accent.lightened(0.14), Color.WHITE, 10, 16, 10, 2, true)
+	var pressed := make_panel_style(accent.darkened(0.18), accent, 10, 16, 10, 2)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", hover)
+	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_hover_color", text_col)
+	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_font_override("font", font_bold)
+	if is_touch:
+		btn.custom_minimum_size = Vector2(maxf(btn.custom_minimum_size.x, 108.0), maxf(btn.custom_minimum_size.y, 52.0))
+
+
+func style_pill(panel: PanelContainer, accent: Color) -> void:
+	panel.add_theme_stylebox_override(
+		"panel",
+		make_panel_style(Color(accent.r, accent.g, accent.b, 0.16), Color(accent.r, accent.g, accent.b, 0.78), 20, 12, 5, 1)
+	)
+
+
+func style_heading(lbl: Label, size_px := 24, color: Color = COL_TEXT) -> void:
+	lbl.add_theme_font_override("font", font_bold)
+	lbl.add_theme_font_size_override("font_size", size_px)
+	lbl.add_theme_color_override("font_color", color)
+
+
+func style_mono(lbl: Label, size_px := 20, color: Color = COL_TEXT) -> void:
+	lbl.add_theme_font_override("font", font_mono)
+	lbl.add_theme_font_size_override("font_size", size_px)
+	lbl.add_theme_color_override("font_color", color)
+
+
+func add_text_outline(lbl: Label, size_px := 3) -> void:
+	lbl.add_theme_constant_override("outline_size", size_px)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
+
+
+func make_stat_comparison_row(stat_name: String, left_val: String, right_val: String, left_ratio: float, left_col: Color = COL_ACCENT, right_col: Color = COL_INFO) -> Control:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
+
+	var top := HBoxContainer.new()
+	vb.add_child(top)
+	var ll := Label.new()
+	ll.text = left_val
+	style_mono(ll, 14, left_col)
+	top.add_child(ll)
+
+	var ml := Label.new()
+	ml.text = stat_name
+	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	style_heading(ml, 13, COL_TEXT_MUTED)
+	top.add_child(ml)
+
+	var rl := Label.new()
+	rl.text = right_val
+	style_mono(rl, 14, right_col)
+	top.add_child(rl)
+
+	var bar := HBoxContainer.new()
+	bar.custom_minimum_size = Vector2(0, 7)
+	bar.add_theme_constant_override("separation", 2)
+	vb.add_child(bar)
+
+	var r_clamped := clampf(left_ratio, 0.05, 0.95)
+	var lbar := ColorRect.new()
+	lbar.color = left_col
+	lbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbar.size_flags_stretch_ratio = r_clamped
+	bar.add_child(lbar)
+
+	var rbar := ColorRect.new()
+	rbar.color = right_col
+	rbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rbar.size_flags_stretch_ratio = 1.0 - r_clamped
+	bar.add_child(rbar)
+
+	return vb
+
+
+func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Control:
+	var overlay := ColorRect.new()
+	overlay.name = "SettingsModal"
+	overlay.color = Color(0.02, 0.04, 0.08, 0.82)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.theme = theme_main
+	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	parent.add_child(overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(cc)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(580, 0)
+	panel.add_theme_stylebox_override("panel", make_panel_style(COL_PANEL, COL_ACCENT, 16, 22, 18, 2, true))
+	cc.add_child(panel)
+
+	var outer_vb := VBoxContainer.new()
+	outer_vb.add_theme_constant_override("separation", 12)
+	panel.add_child(outer_vb)
+
+	var title := Label.new()
+	title.text = "CONFIGURACIÓN DEL JUEGO"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	style_heading(title, 22, COL_GOLD)
+	outer_vb.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(540, 380)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer_vb.add_child(scroll)
+
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 12)
+	scroll.add_child(vb)
+
+	# Difficulty selector
+	var d_lbl := Label.new()
+	d_lbl.text = "Dificultad de la IA"
+	style_heading(d_lbl, 15, COL_TEXT_MUTED)
+	vb.add_child(d_lbl)
+
+	var diff_row := HBoxContainer.new()
+	diff_row.add_theme_constant_override("separation", 8)
+	vb.add_child(diff_row)
+	var diff_btns: Array[Button] = []
+	var diff_keys := ["principiante", "aficionado", "profesional", "leyenda"]
+	for dk in diff_keys:
+		var dinfo: Dictionary = GameData.DIFFICULTIES[dk]
+		var b := Button.new()
+		b.text = str(dinfo["label"])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 38)
+		diff_row.add_child(b)
+		diff_btns.append(b)
+
+	var refresh_diff := func() -> void:
+		var cur := str(GameData.user_settings.get("difficulty", "aficionado"))
+		for i in range(diff_keys.size()):
+			var b := diff_btns[i]
+			if diff_keys[i] == cur:
+				style_primary_button(b, COL_ACCENT)
+			else:
+				b.remove_theme_stylebox_override("normal")
+				b.remove_theme_color_override("font_color")
+
+	for i in range(diff_keys.size()):
+		var key_copy: String = str(diff_keys[i])
+		diff_btns[i].pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			GameData.user_settings["difficulty"] = key_copy
+			GameData.save_settings()
+			refresh_diff.call()
+		)
+	refresh_diff.call()
+
+	# Match Duration selector
+	var dur_lbl := Label.new()
+	dur_lbl.text = "Duración de Partido (Predeterminada)"
+	style_heading(dur_lbl, 15, COL_TEXT_MUTED)
+	vb.add_child(dur_lbl)
+
+	var dur_row := HBoxContainer.new()
+	dur_row.add_theme_constant_override("separation", 8)
+	vb.add_child(dur_row)
+	var dur_btns: Array[Button] = []
+	for d_opt in GameData.MATCH_DURATIONS:
+		var b := Button.new()
+		b.text = str(d_opt["label"])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 38)
+		dur_row.add_child(b)
+		dur_btns.append(b)
+
+	var refresh_dur := func() -> void:
+		var cur_sec := float(GameData.user_settings.get("duration_sec", 120.0))
+		for i in range(GameData.MATCH_DURATIONS.size()):
+			var b := dur_btns[i]
+			if is_equal_approx(float(GameData.MATCH_DURATIONS[i]["sec"]), cur_sec):
+				style_primary_button(b, COL_INFO)
+			else:
+				b.remove_theme_stylebox_override("normal")
+				b.remove_theme_color_override("font_color")
+
+	for i in range(GameData.MATCH_DURATIONS.size()):
+		var sec_copy := float(GameData.MATCH_DURATIONS[i]["sec"])
+		dur_btns[i].pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			GameData.user_settings["duration_sec"] = sec_copy
+			GameData.save_settings()
+			refresh_dur.call()
+		)
+	refresh_dur.call()
+
+	# Independent Volume Sliders
+	var vol_specs := [
+		["Volumen de Música", "music_vol", func(v: float) -> void: AudioManager.set_music_volume(v)],
+		["Volumen de Efectos (SFX)", "sfx_vol", func(v: float) -> void: AudioManager.set_sfx_volume(v)],
+		["Volumen de Estadio / Público", "crowd_vol", func(v: float) -> void: AudioManager.set_crowd_volume(v)],
+	]
+	for spec in vol_specs:
+		var vh := HBoxContainer.new()
+		vh.add_theme_constant_override("separation", 12)
+		vb.add_child(vh)
+		var vl := Label.new()
+		vl.text = str(spec[0])
+		vl.custom_minimum_size = Vector2(230, 0)
+		vh.add_child(vl)
+
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = float(GameData.user_settings.get(str(spec[1]), 0.8))
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vh.add_child(sl)
+
+		var pct := Label.new()
+		pct.text = "%d%%" % int(round(sl.value * 100.0))
+		pct.custom_minimum_size = Vector2(46, 0)
+		style_mono(pct, 14, COL_GOLD)
+		vh.add_child(pct)
+
+		var k_vol := str(spec[1])
+		var cb: Callable = spec[2]
+		sl.value_changed.connect(func(val: float) -> void:
+			pct.text = "%d%%" % int(round(val * 100.0))
+			GameData.user_settings[k_vol] = val
+			cb.call(val)
+			GameData.save_settings()
+		)
+
+	# Radar toggle
+	var rad_row := HBoxContainer.new()
+	rad_row.add_theme_constant_override("separation", 12)
+	vb.add_child(rad_row)
+	var rad_lbl := Label.new()
+	rad_lbl.text = "Mostrar Radar Táctico en Partido"
+	rad_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rad_row.add_child(rad_lbl)
+	var btn_rad := Button.new()
+	btn_rad.custom_minimum_size = Vector2(110, 36)
+	var update_rad := func() -> void:
+		var on := bool(GameData.user_settings.get("show_radar", true))
+		btn_rad.text = "ACTIVADO" if on else "OCULTO"
+		if on:
+			style_primary_button(btn_rad, COL_ACCENT)
+		else:
+			btn_rad.remove_theme_stylebox_override("normal")
+			btn_rad.remove_theme_color_override("font_color")
+	btn_rad.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		GameData.user_settings["show_radar"] = not bool(GameData.user_settings.get("show_radar", true))
+		GameData.save_settings()
+		update_rad.call()
+	)
+	update_rad.call()
+	rad_row.add_child(btn_rad)
+
+	# GitHub Releases Auto-Update Section
+	var upd_card := PanelContainer.new()
+	upd_card.add_theme_stylebox_override("panel", make_panel_style(Color(0.05, 0.09, 0.16, 0.95), COL_INFO, 10, 14, 12, 1, false))
+	vb.add_child(upd_card)
+
+	var upd_vb := VBoxContainer.new()
+	upd_vb.add_theme_constant_override("separation", 8)
+	upd_card.add_child(upd_vb)
+
+	var upd_head := HBoxContainer.new()
+	upd_vb.add_child(upd_head)
+	var upd_title := Label.new()
+	upd_title.text = "🔄 ACTUALIZACIONES (GITHUB)"
+	upd_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	style_heading(upd_title, 15, COL_INFO)
+	upd_head.add_child(upd_title)
+
+	var ver_lbl := Label.new()
+	ver_lbl.text = "v%s" % GameData.APP_VERSION
+	style_mono(ver_lbl, 13, COL_GOLD)
+	upd_head.add_child(ver_lbl)
+
+	var repo_row := HBoxContainer.new()
+	repo_row.add_theme_constant_override("separation", 8)
+	upd_vb.add_child(repo_row)
+
+	var repo_edit := LineEdit.new()
+	repo_edit.placeholder_text = "usuario/repositorio (GitHub)"
+	repo_edit.text = str(GameData.user_settings.get("update_repo", ""))
+	repo_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	repo_edit.custom_minimum_size = Vector2(0, 36)
+	repo_row.add_child(repo_edit)
+
+	var btn_check := Button.new()
+	btn_check.text = "Buscar"
+	btn_check.custom_minimum_size = Vector2(105, 36)
+	style_primary_button(btn_check, COL_INFO)
+	repo_row.add_child(btn_check)
+
+	var upd_status := Label.new()
+	upd_status.text = "Ingresa un repositorio público de GitHub con Releases para buscar nuevas versiones."
+	upd_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	upd_status.add_theme_font_size_override("font_size", 12)
+	upd_status.add_theme_color_override("font_color", COL_TEXT_MUTED)
+	upd_vb.add_child(upd_status)
+
+	var btn_dl := Button.new()
+	btn_dl.text = "⬇ Descargar Actualización"
+	btn_dl.custom_minimum_size = Vector2(0, 38)
+	btn_dl.visible = false
+	style_primary_button(btn_dl, COL_ACCENT)
+	upd_vb.add_child(btn_dl)
+
+	var dl_url_box: Array[String] = [""]
+	btn_dl.pressed.connect(func() -> void:
+		AudioManager.play_sfx("confirm")
+		if not dl_url_box[0].is_empty():
+			OS.shell_open(dl_url_box[0])
+	)
+
+	var http := HTTPRequest.new()
+	http.timeout = 12.0
+	overlay.add_child(http)
+
+	var normalize_repo := func(raw: String) -> String:
+		var s := raw.strip_edges()
+		s = s.trim_prefix("https://github.com/").trim_prefix("http://github.com/").trim_prefix("github.com/")
+		s = s.trim_suffix(".git").trim_suffix("/")
+		return s
+
+	repo_edit.text_changed.connect(func(new_t: String) -> void:
+		GameData.user_settings["update_repo"] = normalize_repo.call(new_t)
+		GameData.save_settings()
+	)
+
+	http.request_completed.connect(func(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+		btn_check.disabled = false
+		btn_check.text = "Buscar"
+		if result != HTTPRequest.RESULT_SUCCESS:
+			upd_status.text = "⚠ Sin conexión a GitHub (código %d). Verifica tu internet." % result
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		if response_code == 404:
+			upd_status.text = "⚠ Repositorio o Release no encontrado (404). Publica un Release en GitHub primero."
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		if response_code != 200:
+			upd_status.text = "⚠ Error de GitHub API (HTTP %d)." % response_code
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if typeof(parsed) != TYPE_DICTIONARY:
+			upd_status.text = "⚠ Respuesta inválida del servidor de GitHub."
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		var rel: Dictionary = parsed
+		var tag := str(rel.get("tag_name", "")).strip_edges()
+		var rel_url := str(rel.get("html_url", ""))
+		var apk_url := ""
+		var assets: Variant = rel.get("assets", [])
+		if typeof(assets) == TYPE_ARRAY:
+			for a in (assets as Array):
+				if typeof(a) == TYPE_DICTIONARY:
+					var aname := str((a as Dictionary).get("name", "")).to_lower()
+					if aname.ends_with(".apk"):
+						apk_url = str((a as Dictionary).get("browser_download_url", ""))
+						break
+		var target_url := apk_url if not apk_url.is_empty() else rel_url
+		if tag.is_empty():
+			upd_status.text = "⚠ El Release no tiene etiqueta de versión."
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		var cmp := GameData.compare_semver(tag, GameData.APP_VERSION)
+		if cmp > 0:
+			var notes := str(rel.get("body", "")).strip_edges().left(160)
+			upd_status.text = "✅ ¡Nueva versión %s disponible!%s" % [tag, ("\n" + notes) if not notes.is_empty() else ""]
+			upd_status.add_theme_color_override("font_color", COL_ACCENT)
+			dl_url_box[0] = target_url
+			btn_dl.text = "⬇ Descargar APK (%s)" % tag if not apk_url.is_empty() else "🌐 Abrir Release (%s)" % tag
+			btn_dl.visible = not target_url.is_empty()
+		else:
+			upd_status.text = "✅ Ya tienes la última versión instalada (v%s / GitHub: %s)." % [GameData.APP_VERSION, tag]
+			upd_status.add_theme_color_override("font_color", COL_ACCENT)
+			btn_dl.visible = false
+	)
+
+	btn_check.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		var clean_repo: String = normalize_repo.call(repo_edit.text)
+		repo_edit.text = clean_repo
+		GameData.user_settings["update_repo"] = clean_repo
+		GameData.save_settings()
+		btn_dl.visible = false
+		if clean_repo.is_empty() or clean_repo.find("/") == -1:
+			upd_status.text = "⚠ Escribe el repositorio con formato usuario/repositorio."
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		btn_check.disabled = true
+		btn_check.text = "..."
+		upd_status.text = "Buscando última versión en github.com/%s..." % clean_repo
+		upd_status.add_theme_color_override("font_color", COL_INFO)
+		var url := "https://api.github.com/repos/%s/releases/latest" % clean_repo
+		var headers := PackedStringArray([
+			"User-Agent: PizarraTacticaFC-Updater",
+			"Accept: application/vnd.github+json",
+		])
+		var err := http.request(url, headers)
+		if err != OK:
+			btn_check.disabled = false
+			btn_check.text = "Buscar"
+			upd_status.text = "⚠ No se pudo iniciar la petición HTTP (err %d)." % err
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+	)
+
+	var btn_close := Button.new()
+	btn_close.text = "Guardar y Cerrar"
+	btn_close.custom_minimum_size = Vector2(0, 42)
+	style_primary_button(btn_close, COL_GOLD)
+	btn_close.pressed.connect(func() -> void:
+		AudioManager.play_sfx("confirm")
+		overlay.queue_free()
+		if on_closed.is_valid():
+			on_closed.call()
+	)
+	outer_vb.add_child(btn_close)
+	return overlay
+
+
+var _club_crest_cache: Dictionary = {}
+
+
+func create_club_badge(club: Dictionary, px_size := 44) -> Control:
+	var cid := str(club.get("id", ""))
+	if not cid.is_empty() and cid != "CUSTOM_00":
+		var tex: Texture2D = null
+		if _club_crest_cache.has(cid):
+			tex = _club_crest_cache[cid]
+		else:
+			var path := "res://assets/club_crests/%s.png" % cid
+			if ResourceLoader.exists(path):
+				tex = load(path)
+			_club_crest_cache[cid] = tex
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(px_size, px_size)
+			tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			return tr
+
+	var badge := ClubBadgeControl.new()
+	badge.custom_minimum_size = Vector2(px_size, px_size)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.setup(club, font_bold)
+	return badge
+
+
+class ClubBadgeControl extends Control:
+	var primary: Color = Color(0.15, 0.45, 0.9)
+	var secondary: Color = Color.WHITE
+	var accent: Color = Color(0.95, 0.8, 0.2)
+	var pattern: int = 0
+	var shape: int = 0   # 0=Classic Shield, 1=Circle/Roundel, 2=Modern Chevron, 3=Inverted Triangle, 4=Hexagon/Diamond, 5=Crested Shield
+	var emblem: int = 0  # 0=None, 1=Star, 2=Crown, 3=Lightning, 4=Mountain, 5=Diamond, 6=Ball, 7=Twin Stars
+	var short_name: String = "PFC"
+	var badge_font: Font = null
+
+	func setup(club: Dictionary, f: Font) -> void:
+		primary = Color(club.get("primary", "#1f6feb"))
+		secondary = Color(club.get("secondary", "#ffffff"))
+		accent = Color(club.get("accent", "#f5b82e"))
+		pattern = int(club.get("pattern", 0))
+		shape = int(club.get("shape", int(club.get("pattern", 0)) % 6))
+		emblem = int(club.get("emblem", 0))
+		short_name = str(club.get("short", "PFC"))
+		badge_font = f
+		queue_redraw()
+
+	func _shape_polygon(ox: float, oy: float, s: float, inset: float = 0.0) -> PackedVector2Array:
+		var cx := ox + s * 0.5
+		var cy := oy + s * 0.5
+		var r := s * (0.45 - inset)
+		var pts := PackedVector2Array()
+		match shape % 6:
+			1: # Circle / Roundel
+				for i in range(24):
+					var ang := (float(i) / 24.0) * TAU - PI * 0.5
+					pts.append(Vector2(cx + cos(ang) * r, cy + sin(ang) * r))
+			2: # Modern Chevron / Pointed Shield
+				var k := 1.0 - inset * 2.1
+				pts = PackedVector2Array([
+					Vector2(cx, cy - s * 0.44 * k),
+					Vector2(cx + s * 0.42 * k, cy - s * 0.30 * k),
+					Vector2(cx + s * 0.38 * k, cy + s * 0.14 * k),
+					Vector2(cx, cy + s * 0.46 * k),
+					Vector2(cx - s * 0.38 * k, cy + s * 0.14 * k),
+					Vector2(cx - s * 0.42 * k, cy - s * 0.30 * k),
+				])
+			3: # Inverted Triangle / Pennant
+				var k := 1.0 - inset * 2.1
+				pts = PackedVector2Array([
+					Vector2(cx - s * 0.43 * k, cy - s * 0.38 * k),
+					Vector2(cx + s * 0.43 * k, cy - s * 0.38 * k),
+					Vector2(cx + s * 0.36 * k, cy - s * 0.10 * k),
+					Vector2(cx, cy + s * 0.46 * k),
+					Vector2(cx - s * 0.36 * k, cy - s * 0.10 * k),
+				])
+			4: # Hexagon / Diamond Crest
+				var k := 1.0 - inset * 2.0
+				pts = PackedVector2Array([
+					Vector2(cx, cy - s * 0.46 * k),
+					Vector2(cx + s * 0.41 * k, cy - s * 0.21 * k),
+					Vector2(cx + s * 0.41 * k, cy + s * 0.21 * k),
+					Vector2(cx, cy + s * 0.46 * k),
+					Vector2(cx - s * 0.41 * k, cy + s * 0.21 * k),
+					Vector2(cx - s * 0.41 * k, cy - s * 0.21 * k),
+				])
+			5: # Royal Crested Shield (wide shoulders + pointed base)
+				var k := 1.0 - inset * 2.1
+				pts = PackedVector2Array([
+					Vector2(cx - s * 0.34 * k, cy - s * 0.43 * k),
+					Vector2(cx, cy - s * 0.37 * k),
+					Vector2(cx + s * 0.34 * k, cy - s * 0.43 * k),
+					Vector2(cx + s * 0.43 * k, cy - s * 0.22 * k),
+					Vector2(cx + s * 0.35 * k, cy + s * 0.20 * k),
+					Vector2(cx, cy + s * 0.46 * k),
+					Vector2(cx - s * 0.35 * k, cy + s * 0.20 * k),
+					Vector2(cx - s * 0.43 * k, cy - s * 0.22 * k),
+				])
+			_: # 0: Classic Football Shield
+				var k := 1.0 - inset * 2.1
+				pts = PackedVector2Array([
+					Vector2(cx, cy - s * 0.45 * k),
+					Vector2(cx + s * 0.40 * k, cy - s * 0.32 * k),
+					Vector2(cx + s * 0.36 * k, cy + s * 0.16 * k),
+					Vector2(cx + s * 0.18 * k, cy + s * 0.36 * k),
+					Vector2(cx, cy + s * 0.46 * k),
+					Vector2(cx - s * 0.18 * k, cy + s * 0.36 * k),
+					Vector2(cx - s * 0.36 * k, cy + s * 0.16 * k),
+					Vector2(cx - s * 0.40 * k, cy - s * 0.32 * k),
+				])
+		return pts
+
+	func _draw_star(center: Vector2, outer_r: float, col: Color) -> void:
+		var pts := PackedVector2Array()
+		var inner_r := outer_r * 0.42
+		for i in range(10):
+			var ang := -PI * 0.5 + float(i) * PI / 5.0
+			var rr := outer_r if (i % 2 == 0) else inner_r
+			pts.append(center + Vector2(cos(ang), sin(ang)) * rr)
+		draw_colored_polygon(pts, col)
+
+	func _draw() -> void:
+		var s := minf(size.x, size.y)
+		if s < 8.0:
+			s = minf(custom_minimum_size.x, custom_minimum_size.y)
+		var ox := (size.x - s) * 0.5
+		var oy := (size.y - s) * 0.5
+		var cx := ox + s * 0.5
+		var cy := oy + s * 0.5
+
+		# Soft drop shadow
+		var shad_pts := _shape_polygon(ox, oy + s * 0.03, s, -0.01)
+		draw_colored_polygon(shad_pts, Color(0.0, 0.0, 0.0, 0.35))
+
+		# Outer metallic border backing
+		var outer_pts := _shape_polygon(ox, oy, s, 0.0)
+		draw_colored_polygon(outer_pts, accent)
+
+		# Inner primary field
+		var inner_pts := _shape_polygon(ox, oy, s, 0.045)
+		draw_colored_polygon(inner_pts, primary)
+
+		# Heraldic pattern clipped aesthetically inside the crest bounds
+		match pattern % 8:
+			0: # Classic vertical stripes (3 bands)
+				draw_rect(Rect2(cx - s * 0.24, cy - s * 0.28, s * 0.11, s * 0.56), secondary)
+				draw_rect(Rect2(cx - s * 0.055, cy - s * 0.32, s * 0.11, s * 0.64), secondary)
+				draw_rect(Rect2(cx + s * 0.13, cy - s * 0.28, s * 0.11, s * 0.56), secondary)
+			1: # Diagonal sash
+				var sash := PackedVector2Array([
+					Vector2(cx - s * 0.29, cy + s * 0.14),
+					Vector2(cx + s * 0.19, cy - s * 0.30),
+					Vector2(cx + s * 0.29, cy - s * 0.16),
+					Vector2(cx - s * 0.19, cy + s * 0.28),
+				])
+				draw_colored_polygon(sash, secondary)
+			2: # Vertical half split
+				var half := PackedVector2Array([
+					Vector2(cx, cy - s * 0.35),
+					Vector2(cx + s * 0.30, cy - s * 0.22),
+					Vector2(cx + s * 0.26, cy + s * 0.16),
+					Vector2(cx, cy + s * 0.36),
+				])
+				draw_colored_polygon(half, secondary)
+			3: # Bold horizontal band
+				draw_rect(Rect2(cx - s * 0.31, cy - s * 0.12, s * 0.62, s * 0.24), secondary)
+			4: # Sharp chevron V
+				var chev := PackedVector2Array([
+					Vector2(cx - s * 0.30, cy - s * 0.18),
+					Vector2(cx, cy + s * 0.06),
+					Vector2(cx + s * 0.30, cy - s * 0.18),
+					Vector2(cx + s * 0.27, cy - s * 0.02),
+					Vector2(cx, cy + s * 0.22),
+					Vector2(cx - s * 0.27, cy - s * 0.02),
+				])
+				draw_colored_polygon(chev, secondary)
+			5: # Heraldic quarters
+				draw_rect(Rect2(cx - s * 0.26, cy - s * 0.26, s * 0.26, s * 0.26), secondary)
+				draw_rect(Rect2(cx, cy, s * 0.26, s * 0.26), secondary)
+			6: # Cross / Plus
+				draw_rect(Rect2(cx - s * 0.075, cy - s * 0.30, s * 0.15, s * 0.60), secondary)
+				draw_rect(Rect2(cx - s * 0.29, cy - s * 0.075, s * 0.58, s * 0.15), secondary)
+			7: # Rising diamond / sunburst core
+				var diam := PackedVector2Array([
+					Vector2(cx, cy - s * 0.28),
+					Vector2(cx + s * 0.26, cy),
+					Vector2(cx, cy + s * 0.28),
+					Vector2(cx - s * 0.26, cy),
+				])
+				draw_colored_polygon(diam, secondary)
+
+		# Subtle gloss bevel across upper half
+		var gloss := PackedVector2Array([
+			Vector2(cx - s * 0.32, cy - s * 0.30),
+			Vector2(cx + s * 0.32, cy - s * 0.30),
+			Vector2(cx + s * 0.28, cy - s * 0.06),
+			Vector2(cx - s * 0.28, cy - s * 0.06),
+		])
+		draw_colored_polygon(gloss, Color(1.0, 1.0, 1.0, 0.10))
+
+		# Emblem motif in upper area
+		if s >= 24.0:
+			match emblem % 8:
+				1: # Single star
+					_draw_star(Vector2(cx, cy - s * 0.22), s * 0.095, accent)
+				2: # Mini crown
+					var cr := PackedVector2Array([
+						Vector2(cx - s * 0.14, cy - s * 0.17),
+						Vector2(cx - s * 0.17, cy - s * 0.28),
+						Vector2(cx - s * 0.06, cy - s * 0.22),
+						Vector2(cx, cy - s * 0.31),
+						Vector2(cx + s * 0.06, cy - s * 0.22),
+						Vector2(cx + s * 0.17, cy - s * 0.28),
+						Vector2(cx + s * 0.14, cy - s * 0.17),
+					])
+					draw_colored_polygon(cr, accent)
+				3: # Lightning bolt
+					var bolt := PackedVector2Array([
+						Vector2(cx + s * 0.03, cy - s * 0.31),
+						Vector2(cx - s * 0.09, cy - s * 0.19),
+						Vector2(cx + s * 0.01, cy - s * 0.19),
+						Vector2(cx - s * 0.04, cy - s * 0.09),
+						Vector2(cx + s * 0.10, cy - s * 0.22),
+						Vector2(cx, cy - s * 0.22),
+					])
+					draw_colored_polygon(bolt, accent)
+				4: # Andean mountain peak
+					var mtn := PackedVector2Array([
+						Vector2(cx - s * 0.20, cy - s * 0.14),
+						Vector2(cx - s * 0.05, cy - s * 0.30),
+						Vector2(cx + s * 0.04, cy - s * 0.21),
+						Vector2(cx + s * 0.11, cy - s * 0.28),
+						Vector2(cx + s * 0.21, cy - s * 0.14),
+					])
+					draw_colored_polygon(mtn, accent)
+				5: # Center gem diamond
+					var gem := PackedVector2Array([
+						Vector2(cx, cy - s * 0.30),
+						Vector2(cx + s * 0.10, cy - s * 0.21),
+						Vector2(cx, cy - s * 0.12),
+						Vector2(cx - s * 0.10, cy - s * 0.21),
+					])
+					draw_colored_polygon(gem, accent)
+				6: # Stylized football
+					draw_circle(Vector2(cx, cy - s * 0.21), s * 0.09, Color.WHITE)
+					draw_arc(Vector2(cx, cy - s * 0.21), s * 0.09, 0.0, TAU, 16, Color(0.1, 0.12, 0.18), maxf(1.2, s * 0.025))
+				7: # Twin stars
+					_draw_star(Vector2(cx - s * 0.12, cy - s * 0.22), s * 0.072, accent)
+					_draw_star(Vector2(cx + s * 0.12, cy - s * 0.22), s * 0.072, accent)
+
+		# Crisp outer rim outline
+		var rim := outer_pts.duplicate()
+		rim.append(outer_pts[0])
+		draw_polyline(rim, accent.lightened(0.18), maxf(1.6, s * 0.048), true)
+
+		# Monogram banner
+		if badge_font != null and s >= 26.0:
+			var fsize := int(clampf(s * 0.24, 9.0, 22.0))
+			var txt_rect := Rect2(ox + s * 0.13, oy + s * 0.44, s * 0.74, s * 0.27)
+			draw_rect(txt_rect, Color(0.03, 0.06, 0.12, 0.88))
+			draw_rect(txt_rect, accent, false, maxf(1.0, s * 0.025))
+			draw_string(badge_font, Vector2(ox + s * 0.15, oy + s * 0.65), short_name, HORIZONTAL_ALIGNMENT_CENTER, s * 0.70, fsize, Color.WHITE)
