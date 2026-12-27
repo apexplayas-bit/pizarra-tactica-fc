@@ -413,7 +413,7 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 	update_rad.call()
 	rad_row.add_child(btn_rad)
 
-	# GitHub Releases Auto-Update Section
+	# GitHub Releases Hybrid OTA Update Section (.pck live in-app + .apk fallback)
 	var upd_card := PanelContainer.new()
 	upd_card.add_theme_stylebox_override("panel", make_panel_style(Color(0.05, 0.09, 0.16, 0.95), COL_INFO, 10, 14, 12, 1, false))
 	vb.add_child(upd_card)
@@ -425,13 +425,14 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 	var upd_head := HBoxContainer.new()
 	upd_vb.add_child(upd_head)
 	var upd_title := Label.new()
-	upd_title.text = "🔄 ACTUALIZACIONES (GITHUB)"
+	upd_title.text = "🔄 ACTUALIZACIONES OTA (GITHUB)"
 	upd_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	style_heading(upd_title, 15, COL_INFO)
 	upd_head.add_child(upd_title)
 
+	var eff_ver := GameData.get_effective_version()
 	var ver_lbl := Label.new()
-	ver_lbl.text = "v%s" % GameData.APP_VERSION
+	ver_lbl.text = "v%s%s" % [eff_ver, " (OTA)" if not GameData.active_ota_version.is_empty() else ""]
 	style_mono(ver_lbl, 13, COL_GOLD)
 	upd_head.add_child(ver_lbl)
 
@@ -441,7 +442,7 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 
 	var repo_edit := LineEdit.new()
 	repo_edit.placeholder_text = "usuario/repositorio (GitHub)"
-	repo_edit.text = str(GameData.user_settings.get("update_repo", ""))
+	repo_edit.text = str(GameData.user_settings.get("update_repo", GameData.DEFAULT_UPDATE_REPO))
 	repo_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	repo_edit.custom_minimum_size = Vector2(0, 36)
 	repo_row.add_child(repo_edit)
@@ -453,29 +454,158 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 	repo_row.add_child(btn_check)
 
 	var upd_status := Label.new()
-	upd_status.text = "Ingresa un repositorio público de GitHub con Releases para buscar nuevas versiones."
+	upd_status.text = "Busca parches OTA (.pck) para actualizar el juego al instante sin reinstalar el APK."
 	upd_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	upd_status.add_theme_font_size_override("font_size", 12)
 	upd_status.add_theme_color_override("font_color", COL_TEXT_MUTED)
 	upd_vb.add_child(upd_status)
 
+	var prog_bar := ProgressBar.new()
+	prog_bar.min_value = 0.0
+	prog_bar.max_value = 100.0
+	prog_bar.value = 0.0
+	prog_bar.custom_minimum_size = Vector2(0, 18)
+	prog_bar.visible = false
+	upd_vb.add_child(prog_bar)
+
+	var act_row := HBoxContainer.new()
+	act_row.add_theme_constant_override("separation", 8)
+	upd_vb.add_child(act_row)
+
 	var btn_dl := Button.new()
-	btn_dl.text = "⬇ Descargar Actualización"
+	btn_dl.text = "⚡ Instalar Parche OTA"
+	btn_dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_dl.custom_minimum_size = Vector2(0, 38)
 	btn_dl.visible = false
 	style_primary_button(btn_dl, COL_ACCENT)
-	upd_vb.add_child(btn_dl)
+	act_row.add_child(btn_dl)
 
-	var dl_url_box: Array[String] = [""]
-	btn_dl.pressed.connect(func() -> void:
-		AudioManager.play_sfx("confirm")
-		if not dl_url_box[0].is_empty():
-			OS.shell_open(dl_url_box[0])
+	var btn_restore := Button.new()
+	btn_restore.text = "↩ Restaurar Base"
+	btn_restore.custom_minimum_size = Vector2(145, 38)
+	btn_restore.visible = FileAccess.file_exists(GameData.OTA_PCK_PATH)
+	act_row.add_child(btn_restore)
+
+	var ota_state: Dictionary = {
+		"mode": "", # "pck" or "apk"
+		"url": "",
+		"tag": "",
+		"size": 0,
+	}
+
+	var http_api := HTTPRequest.new()
+	http_api.timeout = 12.0
+	overlay.add_child(http_api)
+
+	var http_pck := HTTPRequest.new()
+	http_pck.timeout = 120.0
+	http_pck.use_threads = true
+	overlay.add_child(http_pck)
+
+	# Lightweight timer to update ProgressBar while downloading .pck
+	var prog_timer := Timer.new()
+	prog_timer.wait_time = 0.15
+	overlay.add_child(prog_timer)
+	prog_timer.timeout.connect(func() -> void:
+		var got := http_pck.get_downloaded_bytes()
+		var tot := http_pck.get_body_size()
+		if tot <= 0:
+			tot = int(ota_state["size"])
+		if tot > 0:
+			var pct := clampf(float(got) / float(tot) * 100.0, 0.0, 100.0)
+			prog_bar.value = pct
+			upd_status.text = "Descargando parche OTA %s... %.1f / %.1f MB (%d%%)" % [
+				str(ota_state["tag"]), float(got) / 1048576.0, float(tot) / 1048576.0, int(pct)
+			]
+		else:
+			upd_status.text = "Descargando parche OTA %s... %.2f MB" % [str(ota_state["tag"]), float(got) / 1048576.0]
 	)
 
-	var http := HTTPRequest.new()
-	http.timeout = 12.0
-	overlay.add_child(http)
+	btn_restore.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		GameData.clear_ota_patch()
+		btn_restore.visible = false
+		ver_lbl.text = "v%s" % GameData.APP_VERSION
+		upd_status.text = "✅ Parche OTA eliminado. Reinicia el juego para volver a la versión base v%s." % GameData.APP_VERSION
+		upd_status.add_theme_color_override("font_color", COL_GOLD)
+	)
+
+	http_pck.request_completed.connect(func(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+		prog_timer.stop()
+		btn_check.disabled = false
+		btn_dl.disabled = false
+		var tmp_path := GameData.OTA_PCK_PATH + ".tmp"
+		if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or not FileAccess.file_exists(tmp_path):
+			if FileAccess.file_exists(tmp_path):
+				DirAccess.remove_absolute(tmp_path)
+			prog_bar.visible = false
+			upd_status.text = "⚠ Error al descargar parche OTA (res=%d, HTTP %d)." % [result, response_code]
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		var fchk := FileAccess.open(tmp_path, FileAccess.READ)
+		var fsize := fchk.get_length() if fchk != null else 0
+		if fchk != null:
+			fchk.close()
+		if fsize < 1024:
+			DirAccess.remove_absolute(tmp_path)
+			prog_bar.visible = false
+			upd_status.text = "⚠ El archivo .pck descargado está vacío o corrupto."
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+			return
+		if FileAccess.file_exists(GameData.OTA_PCK_PATH):
+			DirAccess.remove_absolute(GameData.OTA_PCK_PATH)
+		DirAccess.rename_absolute(tmp_path, GameData.OTA_PCK_PATH)
+		var new_tag := str(ota_state["tag"])
+		GameData.write_ota_meta({"version": new_tag, "boot_attempts": 0})
+		var mounted := ProjectSettings.load_resource_pack(GameData.OTA_PCK_PATH, true)
+		if mounted:
+			GameData.active_ota_version = new_tag
+			prog_bar.value = 100.0
+			ver_lbl.text = "v%s (OTA)" % GameData.get_effective_version()
+			btn_restore.visible = true
+			btn_dl.visible = false
+			upd_status.text = "✅ ¡Parche %s aplicado! Recargando juego..." % new_tag
+			upd_status.add_theme_color_override("font_color", COL_ACCENT)
+			AudioManager.play_sfx("confirm")
+			get_tree().paused = false
+			get_tree().change_scene_to_file.call_deferred("res://scenes/boot.tscn")
+		else:
+			GameData.clear_ota_patch()
+			prog_bar.visible = false
+			upd_status.text = "⚠ No se pudo montar el parche .pck; se mantuvo la versión actual."
+			upd_status.add_theme_color_override("font_color", COL_GOLD)
+	)
+
+	btn_dl.pressed.connect(func() -> void:
+		AudioManager.play_sfx("confirm")
+		var target_url := str(ota_state["url"])
+		if target_url.is_empty():
+			return
+		if str(ota_state["mode"]) == "pck":
+			DirAccess.make_dir_recursive_absolute(GameData.OTA_DIR)
+			var tmp_path := GameData.OTA_PCK_PATH + ".tmp"
+			if FileAccess.file_exists(tmp_path):
+				DirAccess.remove_absolute(tmp_path)
+			http_pck.download_file = tmp_path
+			btn_dl.disabled = true
+			btn_check.disabled = true
+			prog_bar.value = 0.0
+			prog_bar.visible = true
+			upd_status.text = "Conectando descarga OTA %s..." % str(ota_state["tag"])
+			upd_status.add_theme_color_override("font_color", COL_INFO)
+			var dl_headers := PackedStringArray(["User-Agent: PizarraTacticaFC-Updater"])
+			var derr := http_pck.request(target_url, dl_headers)
+			if derr == OK:
+				prog_timer.start()
+			else:
+				btn_dl.disabled = false
+				btn_check.disabled = false
+				prog_bar.visible = false
+				upd_status.text = "⚠ Error iniciando descarga OTA (err %d)." % derr
+				upd_status.add_theme_color_override("font_color", COL_GOLD)
+		else:
+			OS.shell_open(target_url)
+	)
 
 	var normalize_repo := func(raw: String) -> String:
 		var s := raw.strip_edges()
@@ -488,7 +618,7 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 		GameData.save_settings()
 	)
 
-	http.request_completed.connect(func(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	http_api.request_completed.connect(func(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 		btn_check.disabled = false
 		btn_check.text = "Buscar"
 		if result != HTTPRequest.RESULT_SUCCESS:
@@ -496,7 +626,7 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 			upd_status.add_theme_color_override("font_color", COL_GOLD)
 			return
 		if response_code == 404:
-			upd_status.text = "⚠ Repositorio o Release no encontrado (404). Publica un Release en GitHub primero."
+			upd_status.text = "⚠ Aún no hay Releases publicados en este repositorio (404)."
 			upd_status.add_theme_color_override("font_color", COL_GOLD)
 			return
 		if response_code != 200:
@@ -511,30 +641,45 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 		var rel: Dictionary = parsed
 		var tag := str(rel.get("tag_name", "")).strip_edges()
 		var rel_url := str(rel.get("html_url", ""))
+		var pck_url := ""
+		var pck_size := 0
 		var apk_url := ""
 		var assets: Variant = rel.get("assets", [])
 		if typeof(assets) == TYPE_ARRAY:
 			for a in (assets as Array):
 				if typeof(a) == TYPE_DICTIONARY:
-					var aname := str((a as Dictionary).get("name", "")).to_lower()
-					if aname.ends_with(".apk"):
-						apk_url = str((a as Dictionary).get("browser_download_url", ""))
-						break
-		var target_url := apk_url if not apk_url.is_empty() else rel_url
+					var ad := a as Dictionary
+					var aname := str(ad.get("name", "")).to_lower()
+					if aname.ends_with(".pck") and pck_url.is_empty():
+						pck_url = str(ad.get("browser_download_url", ""))
+						pck_size = int(ad.get("size", 0))
+					elif aname.ends_with(".apk") and apk_url.is_empty():
+						apk_url = str(ad.get("browser_download_url", ""))
 		if tag.is_empty():
 			upd_status.text = "⚠ El Release no tiene etiqueta de versión."
 			upd_status.add_theme_color_override("font_color", COL_GOLD)
 			return
-		var cmp := GameData.compare_semver(tag, GameData.APP_VERSION)
+		var cur_ver := GameData.get_effective_version()
+		var cmp := GameData.compare_semver(tag, cur_ver)
 		if cmp > 0:
 			var notes := str(rel.get("body", "")).strip_edges().left(160)
 			upd_status.text = "✅ ¡Nueva versión %s disponible!%s" % [tag, ("\n" + notes) if not notes.is_empty() else ""]
 			upd_status.add_theme_color_override("font_color", COL_ACCENT)
-			dl_url_box[0] = target_url
-			btn_dl.text = "⬇ Descargar APK (%s)" % tag if not apk_url.is_empty() else "🌐 Abrir Release (%s)" % tag
-			btn_dl.visible = not target_url.is_empty()
+			ota_state["tag"] = tag
+			ota_state["size"] = pck_size
+			if not pck_url.is_empty():
+				ota_state["mode"] = "pck"
+				ota_state["url"] = pck_url
+				var mb_txt := " (%.1f MB)" % (float(pck_size) / 1048576.0) if pck_size > 0 else ""
+				btn_dl.text = "⚡ Instalar Parche OTA %s%s" % [tag, mb_txt]
+				btn_dl.visible = true
+			else:
+				ota_state["mode"] = "apk"
+				ota_state["url"] = apk_url if not apk_url.is_empty() else rel_url
+				btn_dl.text = "⬇ Descargar APK (%s)" % tag if not apk_url.is_empty() else "🌐 Abrir Release (%s)" % tag
+				btn_dl.visible = not str(ota_state["url"]).is_empty()
 		else:
-			upd_status.text = "✅ Ya tienes la última versión instalada (v%s / GitHub: %s)." % [GameData.APP_VERSION, tag]
+			upd_status.text = "✅ Estás al día (instalada: v%s / GitHub: %s)." % [cur_ver, tag]
 			upd_status.add_theme_color_override("font_color", COL_ACCENT)
 			btn_dl.visible = false
 	)
@@ -546,20 +691,21 @@ func build_settings_modal(parent: Node, on_closed: Callable = Callable()) -> Con
 		GameData.user_settings["update_repo"] = clean_repo
 		GameData.save_settings()
 		btn_dl.visible = false
+		prog_bar.visible = false
 		if clean_repo.is_empty() or clean_repo.find("/") == -1:
 			upd_status.text = "⚠ Escribe el repositorio con formato usuario/repositorio."
 			upd_status.add_theme_color_override("font_color", COL_GOLD)
 			return
 		btn_check.disabled = true
 		btn_check.text = "..."
-		upd_status.text = "Buscando última versión en github.com/%s..." % clean_repo
+		upd_status.text = "Buscando parches OTA en github.com/%s..." % clean_repo
 		upd_status.add_theme_color_override("font_color", COL_INFO)
 		var url := "https://api.github.com/repos/%s/releases/latest" % clean_repo
 		var headers := PackedStringArray([
 			"User-Agent: PizarraTacticaFC-Updater",
 			"Accept: application/vnd.github+json",
 		])
-		var err := http.request(url, headers)
+		var err := http_api.request(url, headers)
 		if err != OK:
 			btn_check.disabled = false
 			btn_check.text = "Buscar"

@@ -9,8 +9,13 @@ Juego 3D de fútbol para Android y PC desarrollado en **Godot 4.5.2-stable**.
 - **Controles táctiles móviles** con joystick flotante, barra de potencia de tiro/pase, tiro colocado, presión / 2ª marca, 3 cámaras en vivo, cambios manuales y tiempo añadido.
 - **Actualizador integrado vía GitHub Releases** en **Configuración → Actualizaciones (GitHub)**.
 
-## Cómo publicar una nueva actualización para la app
-1. Actualiza `APP_VERSION` en `scripts/autoload/game_data.gd` y `version/name` + `version/code` en `export_presets.cfg`.
-2. Compila el nuevo `PizarraTacticaFC.apk`.
-3. Crea un **Release** en este repositorio con una etiqueta superior (por ejemplo `v1.0.1`) y adjunta el archivo `.apk`.
-4. En el juego, al tocar **Configuración → Actualizaciones (GitHub) → Buscar**, el juego detectará la nueva versión y mostrará el botón **Descargar APK**.
+## Cómo publicar una actualización OTA (sin reinstalar el APK)
+1. Haz tus cambios en scripts, escenas, plantillas, escudos, texturas o modelos 3D.
+2. Exporta el paquete de recursos `patch.pck` desde Godot:
+   ```bash
+   godot --headless --export-pack "Android" build/patch.pck
+   ```
+3. Crea un **Release** en `apexplayas-bit/pizarra-tactica-fc` con una etiqueta superior (ej. `v1.0.1`) y adjunta `patch.pck`.
+4. En el juego, entra en **Configuración → 🔄 Actualizaciones OTA (GitHub) → Buscar → ⚡ Instalar Parche OTA**. El juego descarga el `.pck`, lo aplica al instante y se recarga sin reinstalar el APK.
+
+*(Si algún cambio toca el motor Godot, permisos Android o ícono de launcher, adjunta también el nuevo `.apk` al Release).*

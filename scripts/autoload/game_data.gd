@@ -131,6 +131,11 @@ const TACTICS := {
 
 const APP_VERSION := "1.0.0"
 const DEFAULT_UPDATE_REPO := "apexplayas-bit/pizarra-tactica-fc"
+const OTA_DIR := "user://ota"
+const OTA_PCK_PATH := "user://ota/patch.pck"
+const OTA_META_PATH := "user://ota/meta.json"
+
+var active_ota_version: String = ""
 
 var leagues: Array[Dictionary] = []
 var clubs: Dictionary = {} # club_id -> Dictionary
@@ -171,6 +176,51 @@ func compare_semver(v_remote: String, v_local: String) -> int:
 		elif na < nb:
 			return -1
 	return 0
+
+
+func get_effective_version() -> String:
+	if not active_ota_version.is_empty() and compare_semver(active_ota_version, APP_VERSION) > 0:
+		return active_ota_version.trim_prefix("v").trim_prefix("V")
+	return APP_VERSION
+
+
+func read_ota_meta() -> Dictionary:
+	if not FileAccess.file_exists(OTA_META_PATH):
+		return {}
+	var f := FileAccess.open(OTA_META_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var txt := f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(txt)
+	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+
+func write_ota_meta(meta: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(OTA_DIR)
+	var f := FileAccess.open(OTA_META_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(meta))
+		f.close()
+
+
+func clear_ota_patch() -> void:
+	if FileAccess.file_exists(OTA_PCK_PATH):
+		DirAccess.remove_absolute(OTA_PCK_PATH)
+	if FileAccess.file_exists(OTA_PCK_PATH + ".tmp"):
+		DirAccess.remove_absolute(OTA_PCK_PATH + ".tmp")
+	if FileAccess.file_exists(OTA_META_PATH):
+		DirAccess.remove_absolute(OTA_META_PATH)
+	active_ota_version = ""
+
+
+func mark_ota_boot_success() -> void:
+	if not FileAccess.file_exists(OTA_META_PATH):
+		return
+	var meta := read_ota_meta()
+	if int(meta.get("boot_attempts", 0)) != 0:
+		meta["boot_attempts"] = 0
+		write_ota_meta(meta)
 
 var unlocked_achievements: Dictionary = {} # ach_id -> true
 var custom_tournament: Dictionary = {} # Active custom tournament bracket state

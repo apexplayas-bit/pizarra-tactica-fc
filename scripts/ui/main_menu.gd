@@ -9,6 +9,7 @@ func _ready() -> void:
 	theme = UiTheme.theme_main
 	AudioManager.set_menu_music()
 	_build_ui()
+	GameData.mark_ota_boot_success()
 
 
 func _build_ui() -> void:
