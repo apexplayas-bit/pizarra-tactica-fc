@@ -68,7 +68,7 @@ func _build_ui() -> void:
 
 	var ver_sub := Label.new()
 	var v_str := GameData.get_effective_version()
-	ver_sub.text = "10 LIGAS REALES  •  209 CLUBES  •  v%s%s" % [v_str, " OTA" if not GameData.active_ota_version.is_empty() else ""]
+	ver_sub.text = "10 LIGAS REALES  •  210 CLUBES  •  v%s%s" % [v_str, " OTA" if not GameData.active_ota_version.is_empty() else ""]
 	UiTheme.style_heading(ver_sub, 11, UiTheme.COL_ACCENT)
 	brand_v.add_child(ver_sub)
 
@@ -208,7 +208,7 @@ func _make_hero_play_card(club: Dictionary) -> Button:
 	vb.add_child(t)
 
 	var sub := Label.new()
-	sub.text = "Elige entre 209 clubes reales,\n6 climas y controles FC Mobile"
+	sub.text = "Elige entre 210 clubes reales,\n6 climas y controles FC Mobile"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub.add_theme_font_size_override("font_size", 14)

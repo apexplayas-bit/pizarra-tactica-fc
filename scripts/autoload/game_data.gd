@@ -129,7 +129,7 @@ const TACTICS := {
 	"presion": {"label": "Presión Alta", "atk": 2, "def": 1},
 }
 
-const APP_VERSION := "1.0.0"
+const APP_VERSION := "1.0.2"
 const DEFAULT_UPDATE_REPO := "apexplayas-bit/pizarra-tactica-fc"
 const OTA_DIR := "user://ota"
 const OTA_PCK_PATH := "user://ota/patch.pck"
@@ -481,6 +481,7 @@ func _build_world_database() -> void:
 				["St. Louis CITY SC", "STL", "#d41645", "#13264a", "#f2be18", 0, 1, 5],
 				["Sporting Kansas City", "SKC", "#153263", "#78bce8", "#ffffff", 5, 0, 5],
 				["San Jose Earthquakes", "SJ", "#1252b8", "#181a20", "#ffffff", 0, 1, 6],
+				["San Diego FC", "SDFC", "#0f1e36", "#d93c28", "#4ab8e8", 0, 0, 1],
 			],
 		},
 		{

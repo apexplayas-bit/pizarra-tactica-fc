@@ -117,6 +117,7 @@ const STADIUMS := {
 	"US_26": "CITYPARK",
 	"US_27": "Children's Mercy Park",
 	"US_28": "PayPal Park",
+	"US_29": "Snapdragon Stadium",
 	# Ecuador - LigaPro Serie A
 	"EC_00": "Estadio Banco Guayaquil",
 	"EC_01": "Estadio Rodrigo Paz Delgado",
