@@ -140,6 +140,7 @@ var _b_hips: int = -1
 var _b_spine: int = -1
 var _b_spine01: int = -1
 var _b_head: int = -1
+var _b_neck: int = -1
 var _b_l_arm: int = -1
 var _b_l_fore: int = -1
 var _b_r_arm: int = -1
@@ -521,6 +522,7 @@ func _build_glb_character(
 			_b_spine = _skel.find_bone("Spine02")
 			_b_spine01 = _skel.find_bone("Spine01")
 			_b_head = _skel.find_bone("Head")
+			_b_neck = _skel.find_bone("NeckTwist01")
 			_b_l_arm = _skel.find_bone("L_Upperarm")
 			_b_l_fore = _skel.find_bone("L_Forearm")
 			_b_r_arm = _skel.find_bone("R_Upperarm")
@@ -1343,10 +1345,17 @@ func _set_clean_glb_pose(anim_name: String, t_pos := 0.0) -> void:
 		_anim_player.seek(t_pos, true)
 
 
-func _lock_tripo_root() -> void:
-	if _skel != null and _b_hips >= 0:
+func _lock_tripo_root(upright_head := false) -> void:
+	if _skel == null:
+		return
+	if _b_hips >= 0:
 		var rest_p := _skel.get_bone_rest(_b_hips).origin
 		_skel.set_bone_pose_position(_b_hips, rest_p)
+	if upright_head:
+		if _b_neck >= 0:
+			_skel.set_bone_pose_rotation(_b_neck, _skel.get_bone_rest(_b_neck).basis.get_rotation_quaternion())
+		if _b_head >= 0:
+			_skel.set_bone_pose_rotation(_b_head, _skel.get_bone_rest(_b_head).basis.get_rotation_quaternion())
 
 
 func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, conceded: bool) -> void:
@@ -1453,7 +1462,7 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 			if _anim_player != null:
 				_anim_player.advance(delta * 0.9)
 			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 10.0))
-		_lock_tripo_root()
+		_lock_tripo_root(true)
 		return
 
 	# 1. Clean Athletic Goal Celebrations (zero bone distortion)
