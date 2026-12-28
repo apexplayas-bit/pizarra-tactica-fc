@@ -1105,8 +1105,13 @@ func _build_tab_plantilla(parent: Control) -> void:
 		var extra_tag := ""
 		if int(p.get("injured_weeks", 0)) > 0:
 			extra_tag += " [🏥 %dj]" % int(p["injured_weeks"])
-		if int(p.get("suspended_matches", 0)) > 0:
-			extra_tag += " [🟥 Susp]"
+		var ban_g := maxi(int(p.get("suspended_matches", 0)), ShopDataScript.get_suspension_games(CareerManager.active_slot, str(p["name"])))
+		if ban_g > 0:
+			extra_tag += " [🟥 Sanc. %dp]" % ban_g
+		else:
+			var y_acc := int(ShopDataScript.get_career_match_extras(CareerManager.active_slot).get("yellows", {}).get(str(p["name"]), 0))
+			if y_acc > 0:
+				extra_tag += " [🟨 %d/3]" % y_acc
 		if str(p.get("contract_type", "permanent")) == "loan":
 			extra_tag += " [Cedido]"
 
@@ -1780,15 +1785,44 @@ func _build_tab_competiciones(parent: Control) -> void:
 				sv.add_child(tl)
 
 		var gh := Label.new()
-		gh.text = "\nGOLEADORES DE LA TEMPORADA"
+		gh.text = "\nGOLEADORES, ASISTENTES Y CALIFICACIONES"
 		UiTheme.style_heading(gh, 15, UiTheme.COL_INFO)
 		sv.add_child(gh)
-		var sorted_sq := CareerManager.squad.duplicate()
-		sorted_sq.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("goals", 0)) > int(b.get("goals", 0)))
-		for p in sorted_sq:
-			if int(p.get("goals", 0)) > 0:
+		var ex := ShopDataScript.get_career_match_extras(CareerManager.active_slot)
+		var ex_sc: Dictionary = ex.get("scorers", {})
+		var last_mvp: Dictionary = ex.get("last_mvp", {})
+		if not last_mvp.is_empty():
+			var mvpl := Label.new()
+			mvpl.text = "⭐ Último MVP: %s (%s) — %.1f / 10" % [str(last_mvp.get("name", "")), str(last_mvp.get("club", "")), float(last_mvp.get("rating", 7.0))]
+			UiTheme.style_heading(mvpl, 13, UiTheme.COL_GOLD)
+			sv.add_child(mvpl)
+		var leader_rows: Array[Dictionary] = []
+		for p in CareerManager.squad:
+			var pn := str(p["name"])
+			var ex_row: Dictionary = ex_sc.get(pn, {})
+			var g_tot := int(p.get("goals", 0)) + int(ex_row.get("goals", 0))
+			var a_tot := int(ex_row.get("assists", 0))
+			var apps := int(ex_row.get("apps", 0))
+			var avg_r := (float(ex_row.get("rating_sum", 0.0)) / float(apps)) if apps > 0 else 0.0
+			if g_tot > 0 or a_tot > 0 or apps > 0:
+				leader_rows.append({"name": pn, "pos": str(p["pos"]), "g": g_tot, "a": a_tot, "r": avg_r})
+		leader_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["g"]) != int(b["g"]):
+				return int(a["g"]) > int(b["g"])
+			if int(a["a"]) != int(b["a"]):
+				return int(a["a"]) > int(b["a"])
+			return float(a["r"]) > float(b["r"])
+		)
+		if leader_rows.is_empty():
+			var em_l := Label.new()
+			em_l.text = "Juega partidos 3D para registrar goles, asistencias y calificaciones."
+			em_l.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+			sv.add_child(em_l)
+		else:
+			for lr in leader_rows.slice(0, 10):
 				var gl := Label.new()
-				gl.text = "• %s (%s) — %d goles" % [str(p["name"]), str(p["pos"]), int(p["goals"])]
+				var r_str := (" • Prom: %.1f" % float(lr["r"])) if float(lr["r"]) > 0.0 else ""
+				gl.text = "• %s (%s) — ⚽ %d  •  🅰 %d%s" % [str(lr["name"]), str(lr["pos"]), int(lr["g"]), int(lr["a"]), r_str]
 				sv.add_child(gl)
 
 

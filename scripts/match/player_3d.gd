@@ -29,6 +29,14 @@ var tackle_cooldown: float = 0.0
 var stun_timer: float = 0.0
 var skill_cooldown: float = 0.0
 
+# Live match performance stats (for 1.0..10.0 ratings & MVP)
+var match_goals: int = 0
+var match_assists: int = 0
+var match_shots: int = 0
+var match_tackles: int = 0
+var match_saves: int = 0
+var match_passes: int = 0
+
 # Animation state timers
 var _kick_timer: float = 0.0
 var _kick_duration: float = 0.32
@@ -137,10 +145,13 @@ const SKIN_MOD_TINTS := [
 	Color(0.48, 0.36, 0.28),
 ]
 
+static var _tripo_jersey_shader: Shader = null
+
 var _use_glb_rig: bool = false
 var _is_tripo_rig: bool = false
 var _skel: Skeleton3D = null
 var _anim_player: AnimationPlayer = null
+var _dorsal_root: Node3D = null
 var _current_anim: String = ""
 var _b_boneroot: int = -1
 var _b_hips: int = -1
@@ -160,6 +171,25 @@ var _b_l_hand: int = -1
 var _b_r_hand: int = -1
 var _tripo_scale: float = 1.22
 var _tripo_rest_hip_xz: Vector2 = Vector2.ZERO
+var _tripo_rest_hip_y: float = 0.537
+
+
+func get_match_rating(won_match := false, clean_sheet := false) -> float:
+	var r := 6.2
+	r += float(match_goals) * 1.15
+	r += float(match_assists) * 0.72
+	r += minf(0.85, float(match_shots) * 0.14)
+	r += minf(0.90, float(match_tackles) * 0.24)
+	r += minf(1.80, float(match_saves) * 0.45)
+	r += minf(0.65, float(match_passes) * 0.04)
+	if won_match:
+		r += 0.35
+	if clean_sheet and (is_goalkeeper or tactical_role in ["CB", "LB", "RB", "CDM"]):
+		r += 0.55
+	r -= float(yellow_cards) * 0.35
+	if is_sent_off:
+		r -= 1.45
+	return clampf(snappedf(r, 0.1), 4.0, 10.0)
 
 
 func setup_character(
@@ -455,24 +485,50 @@ func _build_glb_character(
 					skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
 					skin_m.roughness = 0.62
 					mesh_inst.set_surface_override_material(0, skin_m)
-		# Surface 1: Smooth matte woven club jersey (legacy 5-surface GLB)
+		# Apply Shop equipped kit override for user's home outfield team if equipped
+		var eff_primary := primary
+		var eff_secondary := secondary
+		var eff_pattern := pattern
+		var shop_shorts_override: Color = Color(0, 0, 0, 0)
+		if team_id == 0 and not is_goalkeeper and ResourceLoader.exists("res://scripts/data/shop_data.gd"):
+			var sd_k := load("res://scripts/data/shop_data.gd")
+			if sd_k != null and sd_k.has_method("get_equipped_kit_override"):
+				var ov: Dictionary = sd_k.get_equipped_kit_override()
+				if not ov.is_empty():
+					eff_primary = ov["primary"]
+					eff_secondary = ov["secondary"]
+					eff_pattern = int(ov["pattern"])
+					shop_shorts_override = ov["shorts"]
+
+		# Distinct Home vs Away goalkeeper palette so keepers never wear the same color
+		var gk_primary := Color(0.12, 0.80, 0.44) if team_id == 0 else Color(0.95, 0.56, 0.08)
+		var gk_secondary := Color(0.06, 0.24, 0.16) if team_id == 0 else Color(0.18, 0.12, 0.06)
+
+		# Surface 1: Patterned club jersey (object-space shader on Tripo rigs -> crisp stripes/sash/band!)
 		if surf_cnt > 1:
-			var j_col := Color(0.14, 0.78, 0.42) if is_goalkeeper else primary
-			var mat_jersey := StandardMaterial3D.new()
-			mat_jersey.albedo_color = j_col
-			mat_jersey.roughness = 0.84
-			mat_jersey.metallic = 0.0
-			mat_jersey.rim_enabled = false
-			mat_jersey.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-			mat_jersey.vertex_color_use_as_albedo = false
-			mat_jersey.cull_mode = BaseMaterial3D.CULL_BACK
-			mat_jersey.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
-			mesh_inst.set_surface_override_material(1, mat_jersey)
-		# Surface 2: Shorts (authentic club shorts color, smooth matte)
+			var j_prim := gk_primary if is_goalkeeper else eff_primary
+			var j_sec := gk_secondary if is_goalkeeper else eff_secondary
+			var j_pat := 4 if is_goalkeeper else (eff_pattern % 5)
+			if _is_tripo_rig:
+				mesh_inst.set_surface_override_material(1, _make_tripo_jersey_shader_mat(j_prim, j_sec, j_pat))
+			else:
+				var mat_jersey := StandardMaterial3D.new()
+				mat_jersey.albedo_color = j_prim
+				mat_jersey.roughness = 0.84
+				mat_jersey.metallic = 0.0
+				mat_jersey.rim_enabled = false
+				mat_jersey.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				mat_jersey.vertex_color_use_as_albedo = false
+				mat_jersey.cull_mode = BaseMaterial3D.CULL_BACK
+				mat_jersey.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+				mesh_inst.set_surface_override_material(1, mat_jersey)
+		# Surface 2: Shorts (authentic club shorts color or Shop kit override, smooth matte)
 		if surf_cnt > 2:
-			var shorts_col := secondary.darkened(0.06) if secondary.get_luminance() > 0.25 else primary.darkened(0.18)
+			var shorts_col := eff_secondary.darkened(0.06) if eff_secondary.get_luminance() > 0.25 else eff_primary.darkened(0.18)
 			if is_goalkeeper:
-				shorts_col = Color(0.08, 0.10, 0.14)
+				shorts_col = Color(0.08, 0.10, 0.14) if team_id == 0 else Color(0.12, 0.10, 0.09)
+			elif shop_shorts_override.a > 0.5:
+				shorts_col = shop_shorts_override
 			elif not club_id.is_empty():
 				var _sh_hex := str(GameData.get_club(club_id).get("shorts", ""))
 				if not _sh_hex.is_empty():
@@ -487,9 +543,9 @@ func _build_glb_character(
 			mat_shorts.cull_mode = BaseMaterial3D.CULL_BACK
 			mat_shorts.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 			mesh_inst.set_surface_override_material(2, mat_shorts)
-		# Surface 3: High socks (smooth matte)
+		# Surface 3: High socks (smooth matte, matching team or distinct GK color)
 		if surf_cnt > 3:
-			var sock_col := Color(0.12, 0.70, 0.36) if is_goalkeeper else primary
+			var sock_col := (gk_primary.darkened(0.10) if is_goalkeeper else eff_primary)
 			var mat_socks := StandardMaterial3D.new()
 			mat_socks.albedo_color = sock_col
 			mat_socks.roughness = 0.88
@@ -543,6 +599,7 @@ func _build_glb_character(
 			if _b_hips >= 0:
 				var hip_gr := _skel.get_bone_global_rest(_b_hips).origin
 				_tripo_rest_hip_xz = Vector2(hip_gr.x, hip_gr.z)
+				_tripo_rest_hip_y = hip_gr.y
 		else:
 			_b_hips = _skel.find_bone("Hips")
 			_b_spine = _skel.find_bone("Spine")
@@ -559,9 +616,9 @@ func _build_glb_character(
 
 		var num_col := Color(0.98, 0.99, 1.0) if primary.get_luminance() < 0.56 else Color(0.08, 0.11, 0.17)
 		if _is_tripo_rig:
-			# Mount straight on _body_pivot so Tripo Spine02 bone axes never tilt or oversize the decal
-			var d_tripo := Node3D.new()
-			_body_pivot.add_child(d_tripo)
+			# Mount on _dorsal_root so we track vertical jump delta & hide cleanly during Barrida slides!
+			_dorsal_root = Node3D.new()
+			_body_pivot.add_child(_dorsal_root)
 			_back_num_lbl = Label3D.new()
 			_back_num_lbl.font_size = 46
 			_back_num_lbl.outline_size = 4
@@ -569,7 +626,7 @@ func _build_glb_character(
 			_back_num_lbl.pixel_size = 0.0020
 			_back_num_lbl.position = Vector3(0.0, 1.44, -0.22)
 			_back_num_lbl.rotation_degrees = Vector3(0, 180, 0)
-			d_tripo.add_child(_back_num_lbl)
+			_dorsal_root.add_child(_back_num_lbl)
 
 			_back_name_lbl = Label3D.new()
 			_back_name_lbl.font_size = 22
@@ -578,7 +635,7 @@ func _build_glb_character(
 			_back_name_lbl.pixel_size = 0.0014
 			_back_name_lbl.position = Vector3(0.0, 1.56, -0.22)
 			_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
-			d_tripo.add_child(_back_name_lbl)
+			_dorsal_root.add_child(_back_name_lbl)
 		else:
 			var spine_att := BoneAttachment3D.new()
 			spine_att.bone_name = "Spine"
@@ -628,6 +685,60 @@ func _build_glb_character(
 				_anim_player.play("walk")
 				_anim_player.seek(0.0, true)
 				_current_anim = "walk"
+
+
+static func _make_tripo_jersey_shader_mat(primary: Color, secondary: Color, pattern: int) -> ShaderMaterial:
+	if _tripo_jersey_shader == null:
+		_tripo_jersey_shader = Shader.new()
+		_tripo_jersey_shader.code = """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform vec4 col_primary : source_color = vec4(0.8, 0.1, 0.1, 1.0);
+uniform vec4 col_secondary : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform int pattern_id = 0;
+varying vec3 v_pos;
+void vertex() {
+	v_pos = VERTEX;
+}
+void fragment() {
+	float x = v_pos.x;
+	float y = v_pos.y;
+	float m = 0.0;
+	if (pattern_id == 0) {
+		// Crisp vertical stripes
+		m = step(0.0, sin(x * 34.0));
+	} else if (pattern_id == 1) {
+		// Classic diagonal sash
+		float d = abs(x + (y - 1.32) * 0.72);
+		m = 1.0 - smoothstep(0.055, 0.072, d);
+	} else if (pattern_id == 2) {
+		// Horizontal chest band
+		float band = abs(y - 1.31);
+		m = 1.0 - smoothstep(0.075, 0.090, band);
+	} else if (pattern_id == 3) {
+		// Half-and-half vertical split
+		m = smoothstep(-0.008, 0.008, x);
+	} else {
+		// Modern shoulder yoke & sleeve contrast
+		float yoke = smoothstep(1.44, 1.47, y);
+		float sides = smoothstep(0.18, 0.21, abs(x));
+		m = max(yoke, sides * 0.85);
+	}
+	// Clean contrasting collar & bottom hem trim
+	float collar = smoothstep(1.52, 1.545, y);
+	m = max(m, collar);
+	vec3 col = mix(col_primary.rgb, col_secondary.rgb, clamp(m, 0.0, 1.0));
+	ALBEDO = col;
+	ROUGHNESS = 0.84;
+	METALLIC = 0.0;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = _tripo_jersey_shader
+	mat.set_shader_parameter("col_primary", primary)
+	mat.set_shader_parameter("col_secondary", secondary)
+	mat.set_shader_parameter("pattern_id", pattern % 5)
+	return mat
 
 
 static func _slice_tripo_anim(src: Animation, t_start: float, t_end: float, loop_m: Animation.LoopMode) -> Animation:
@@ -1525,33 +1636,66 @@ func _set_clean_glb_pose(anim_name: String, t_pos := 0.0) -> void:
 func _lock_tripo_root_xz() -> void:
 	if _skel == null or _b_hips < 0:
 		return
+	var hip_y := _tripo_rest_hip_y
 	# Cancel horizontal XZ root drift in skeleton space while preserving 100% of vertical Y bounce/crouch/jump!
 	if _b_boneroot >= 0:
 		var br_t := _skel.get_bone_pose(_b_boneroot)
 		var hip_global := br_t * _skel.get_bone_pose_position(_b_hips)
+		hip_y = hip_global.y
 		var locked_global := Vector3(_tripo_rest_hip_xz.x, hip_global.y, _tripo_rest_hip_xz.y)
 		_skel.set_bone_pose_position(_b_hips, br_t.affine_inverse() * locked_global)
 	else:
 		var rest_p := _skel.get_bone_rest(_b_hips).origin
 		var cur_p := _skel.get_bone_pose_position(_b_hips)
+		hip_y = cur_p.y
 		_skel.set_bone_pose_position(_b_hips, Vector3(rest_p.x, cur_p.y, rest_p.z))
+	if _dorsal_root != null:
+		_dorsal_root.visible = not is_sliding() and _dive_timer <= 0.0
+		_dorsal_root.position.y = (hip_y - _tripo_rest_hip_y) * 2.15
 
 
 func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, conceded: bool) -> void:
 	if _is_tripo_rig:
 		_body_pivot.position.x = lerpf(_body_pivot.position.x, 0.0, minf(1.0, delta * 14.0))
 		_body_pivot.position.z = lerpf(_body_pivot.position.z, 0.0, minf(1.0, delta * 14.0))
+		if _dorsal_root != null and is_sliding():
+			_dorsal_root.visible = false
 		if _shadow_disc != null and not is_sliding():
 			_shadow_disc.position = _shadow_disc.position.lerp(Vector3(0.0, 0.020, 0.0), minf(1.0, delta * 14.0))
 
-		# 1. Celebrations
+		# 1. Varied Goal Celebrations (4 distinct styles on Tripo rigs!)
 		if celebrating:
-			_run_phase += delta * 8.5
-			_play_glb_anim("run", 0.14)
-			if _anim_player != null:
-				_anim_player.advance(delta * 1.45)
-			_body_pivot.position.y = absf(sin(_run_phase)) * 0.28
-			_body_pivot.rotation = Vector3.ZERO
+			_run_phase += delta * 8.8
+			var hop := absf(sin(_run_phase))
+			match _celeb_style % 4:
+				0: # Energetic victory leaps & arms up
+					_play_glb_anim("RemateCabeza" if _anim_player != null and _anim_player.has_animation("RemateCabeza") else "run", 0.14)
+					if _anim_player != null:
+						if _anim_player.current_animation_position >= _anim_player.current_animation_length - 0.05:
+							_anim_player.seek(0.0, true)
+						_anim_player.advance(delta * 1.15)
+					_body_pivot.position.y = hop * 0.22
+					_body_pivot.rotation = Vector3.ZERO
+				1: # Joyful spinning corner sprint
+					_play_glb_anim("run", 0.12)
+					if _anim_player != null:
+						_anim_player.advance(delta * 1.70)
+					_visual_root.rotation.y += delta * 3.4
+					_body_pivot.position.y = hop * 0.26
+					_body_pivot.rotation = Vector3(0.05, 0.0, 0.0)
+				2: # Triumphant knee-slide lean
+					_play_glb_anim("Barrida" if _anim_player != null and _anim_player.has_animation("Barrida") else "run", 0.12)
+					if _anim_player != null:
+						_anim_player.seek(0.65, true)
+						_anim_player.advance(0.0)
+					_body_pivot.position.y = 0.0
+					_body_pivot.rotation = Vector3.ZERO
+				_: # Running punch-the-air sprint
+					_play_glb_anim("run", 0.12)
+					if _anim_player != null:
+						_anim_player.advance(delta * 1.65)
+					_body_pivot.position.y = hop * 0.34
+					_body_pivot.rotation = Vector3(-0.06, 0.0, 0.0)
 			_lock_tripo_root_xz()
 			return
 

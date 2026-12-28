@@ -207,3 +207,113 @@ static func show_achievement_toast(host: Node, title: String, reward: int) -> vo
 	tw.tween_interval(2.8)
 	tw.tween_property(toast, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(toast.queue_free)
+
+
+static func get_equipped_kit_override() -> Dictionary:
+	var st := load_state()
+	var eq: Dictionary = st.get("equipped", {})
+	var kid := str(eq.get("kits", "kit_default"))
+	match kid:
+		"kit_leyenda":
+			return {"primary": Color("#111827"), "secondary": Color("#f5c542"), "shorts": Color("#0b0f19"), "pattern": 4}
+		"kit_campeon":
+			return {"primary": Color("#f1f5f9"), "secondary": Color("#06b6d4"), "shorts": Color("#e2e8f0"), "pattern": 2}
+		"kit_retro_oro":
+			return {"primary": Color("#eab308"), "secondary": Color("#111827"), "shorts": Color("#111827"), "pattern": 1}
+		"kit_galactico":
+			return {"primary": Color("#0369a1"), "secondary": Color("#38bdf8"), "shorts": Color("#0c4a6e"), "pattern": 0}
+	return {}
+
+
+static func _extras_path(slot: int) -> String:
+	return "user://career_extras_%d.json" % maxi(0, slot)
+
+
+static func get_career_match_extras(slot: int) -> Dictionary:
+	var def := {
+		"scorers": {},      # player_name -> {"goals": int, "assists": int, "club": String, "rating_sum": float, "apps": int}
+		"yellows": {},      # player_name -> int (accumulated yellows; 3 => 1-match ban)
+		"suspensions": {},  # player_name -> int (remaining matches banned)
+		"last_mvp": {},
+	}
+	var path := _extras_path(slot)
+	if not FileAccess.file_exists(path):
+		return def
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return def
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return def
+	var d: Dictionary = parsed
+	for k in def.keys():
+		if not d.has(k):
+			d[k] = def[k]
+	return d
+
+
+static func save_career_match_extras(slot: int, data: Dictionary) -> void:
+	var f := FileAccess.open(_extras_path(slot), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+
+static func record_career_match_extras(slot: int, club_short: String, player_rows: Array, mvp_info: Dictionary) -> void:
+	var d := get_career_match_extras(slot)
+	var scorers: Dictionary = d.get("scorers", {})
+	var yellows: Dictionary = d.get("yellows", {})
+	var susp: Dictionary = d.get("suspensions", {})
+
+	# First decrement existing bans served during this match
+	var to_clear: Array[String] = []
+	for pname in susp.keys():
+		var rem := int(susp[pname]) - 1
+		if rem <= 0:
+			to_clear.append(str(pname))
+		else:
+			susp[pname] = rem
+	for pname in to_clear:
+		susp.erase(pname)
+
+	# Record match stats, goals, assists, ratings, and new suspensions
+	for row in player_rows:
+		var pname := str(row.get("name", ""))
+		if pname.is_empty():
+			continue
+		var goals := int(row.get("goals", 0))
+		var assists := int(row.get("assists", 0))
+		var rating := float(row.get("rating", 6.5))
+		var yc := int(row.get("yellow_cards", 0))
+		var rc := bool(row.get("red_card", false))
+		var entry: Dictionary = scorers.get(pname, {"goals": 0, "assists": 0, "club": club_short, "rating_sum": 0.0, "apps": 0})
+		entry["goals"] = int(entry.get("goals", 0)) + goals
+		entry["assists"] = int(entry.get("assists", 0)) + assists
+		entry["club"] = club_short
+		entry["rating_sum"] = float(entry.get("rating_sum", 0.0)) + rating
+		entry["apps"] = int(entry.get("apps", 0)) + 1
+		scorers[pname] = entry
+
+		if rc:
+			susp[pname] = maxi(int(susp.get(pname, 0)), 1)
+		elif yc > 0:
+			var acc := int(yellows.get(pname, 0)) + yc
+			if acc >= 3:
+				yellows[pname] = acc - 3
+				susp[pname] = maxi(int(susp.get(pname, 0)), 1)
+			else:
+				yellows[pname] = acc
+
+	d["scorers"] = scorers
+	d["yellows"] = yellows
+	d["suspensions"] = susp
+	d["last_mvp"] = mvp_info
+	save_career_match_extras(slot, d)
+
+
+static func get_suspension_games(slot: int, player_name: String) -> int:
+	var d := get_career_match_extras(slot)
+	var susp: Dictionary = d.get("suspensions", {})
+	return int(susp.get(player_name, 0))
+
