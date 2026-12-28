@@ -55,6 +55,9 @@ var sp_aim := 0.0 # -1.0 .. 1.0
 var sp_power := 0.55 # oscillating 0.25 .. 1.0
 var sp_power_dir := 1.0
 var sp_taker: Footballer3D = null
+var _throw_release_taker: Footballer3D = null
+var _throw_release_timer: float = 0.0
+var _throw_release_vel: Vector3 = Vector3.ZERO
 
 # Penalty Shootout mode state
 var pen_round := 1
@@ -1871,6 +1874,8 @@ func _step_goal_replay(delta: float) -> void:
 			players[i].position = p_arr[i]
 			if i < v_arr.size():
 				players[i].velocity = v_arr[i]
+				if _replay_idx == 0 and (v_arr[i] as Vector3).length_squared() > 0.25:
+					players[i].snap_facing(v_arr[i])
 			players[i].update_animation(delta * 0.48, false, false)
 		# Slow-mo playback (~32 fps)
 		if int(_anim_clock * 60.0) % 2 == 0:
@@ -1939,9 +1944,31 @@ func _step_full_match(delta: float) -> void:
 		var press_pair := home_press if p.team_id == 0 else away_press
 		_step_ai_player(p, play_dt, press_pair)
 
-	_check_ball_pickup()
+	# Sync SaqueBanda throw-in: hold ball between L_Hand and R_Hand until t ≈ 0.90s release!
+	if _throw_release_taker != null:
+		if not is_instance_valid(_throw_release_taker):
+			_throw_release_taker = null
+		else:
+			_throw_release_timer -= play_dt
+			_throw_release_taker.velocity = Vector3.ZERO
+			ball.owner_player = null
+			ball.velocity = Vector3.ZERO
+			ball.pickup_lock_timer = 0.28
+			ball.global_position = _throw_release_taker.get_throw_hands_world_pos()
+			if _throw_release_timer <= 0.0:
+				var tk := _throw_release_taker
+				_throw_release_taker = null
+				ball.kick(_throw_release_vel, null, 0.22, false)
+				ball.last_touch_team = tk.team_id
+				ball.last_touch_name = tk.player_name
+				ball.last_kicker = tk
+				AudioManager.play_sfx("kick_pass", 1.15, -5.0)
+	else:
+		_check_ball_pickup()
 
-	var evt := ball.step_physics(play_dt, PITCH_HALF_X, PITCH_HALF_Z, GOAL_HALF_Z, GOAL_HEIGHT)
+	var evt := ""
+	if _throw_release_taker == null:
+		evt = ball.step_physics(play_dt, PITCH_HALF_X, PITCH_HALF_Z, GOAL_HALF_Z, GOAL_HEIGHT)
 	match evt:
 		"goal_home":
 			home_score += 1
@@ -1993,7 +2020,7 @@ func _step_full_match(delta: float) -> void:
 		p.has_look_target = true
 		p.is_calling_pass = (p == _one_two_runner and _one_two_timer > 0.0 and p != ball_owner)
 		p.is_jockeying = (ball_owner != null and ball_owner.team_id != p.team_id and not p.is_goalkeeper and p.position.distance_squared_to(ball_owner.position) < 42.25)
-		p.update_animation(delta, false, false)
+		p.update_animation(play_dt, false, false)
 
 	if radar != null and radar.visible:
 		radar.update_radar(home_players, away_players, controlled_player, ball)
@@ -2013,6 +2040,8 @@ func _update_contextual_buttons() -> void:
 
 func _start_set_piece(s_type: String, s_team: int, spot: Vector3) -> void:
 	_reset_live_inputs()
+	_throw_release_taker = null
+	_throw_release_timer = 0.0
 	state = "set_piece"
 	sp_type = s_type
 	sp_team = s_team
@@ -2037,8 +2066,15 @@ func _start_set_piece(s_type: String, s_team: int, spot: Vector3) -> void:
 			continue
 		p.reset_pose()
 		if p == sp_taker:
-			p.position = spot + Vector3(-attack_dir * 1.6, 0.0, 0.0)
-			p.facing_dir = Vector3(attack_dir, 0.0, 0.0)
+			if s_type == "throw_in":
+				var in_z := -signf(spot.z)
+				if absf(in_z) < 0.5:
+					in_z = 1.0
+				p.position = Vector3(spot.x, 0.0, spot.z - in_z * 0.55)
+				p.snap_facing(Vector3(attack_dir * 0.35, 0.0, in_z))
+			else:
+				p.position = spot + Vector3(-attack_dir * 1.6, 0.0, 0.0)
+				p.snap_facing(Vector3(attack_dir, 0.0, 0.0))
 		elif not p.is_goalkeeper:
 			# Pull players into realistic set-piece positions
 			if s_type == "penalty":
@@ -2156,13 +2192,24 @@ func _execute_set_piece() -> void:
 		ball.kick(Vector3(d.normalized().x * 22.0 * pwr_mult, 8.8, d.normalized().z * 22.0 * pwr_mult), sp_taker, 0.25, false, -signf(sp_spot.z) * 6.0)
 		AudioManager.play_sfx("kick_pass", 0.95, -3.0)
 	elif sp_type == "throw_in":
-		if sp_taker != null:
-			sp_taker.trigger_throw_in()
-			ball.global_position = sp_taker.get_throw_hands_world_pos()
 		var in_z := -signf(sp_spot.z)
+		if absf(in_z) < 0.5:
+			in_z = 1.0
 		var dir := Vector3(sp_aim * 0.85 + attack_dir * 0.35, 0.0, in_z).normalized()
-		ball.kick(Vector3(dir.x * 16.0 * pwr_mult, 4.2, dir.z * 16.0 * pwr_mult), sp_taker, 0.20, false)
-		AudioManager.play_sfx("kick_pass", 1.15, -5.0)
+		var throw_vel := Vector3(dir.x * 16.0 * pwr_mult, 4.2, dir.z * 16.0 * pwr_mult)
+		if sp_taker != null:
+			sp_taker.snap_facing(dir)
+			sp_taker.trigger_throw_in()
+			_throw_release_taker = sp_taker
+			_throw_release_timer = 0.90
+			_throw_release_vel = throw_vel
+			ball.owner_player = null
+			ball.velocity = Vector3.ZERO
+			ball.pickup_lock_timer = 1.0
+			ball.global_position = sp_taker.get_throw_hands_world_pos()
+		else:
+			ball.kick(throw_vel, null, 0.20, false)
+			AudioManager.play_sfx("kick_pass", 1.15, -5.0)
 	else: # goal_kick
 		var dir := Vector3(attack_dir, 0.0, sp_aim * 0.55).normalized()
 		ball.kick(Vector3(dir.x * 31.0 * pwr_mult, 9.0, dir.z * 31.0 * pwr_mult), sp_taker, 0.28, true)
@@ -2526,6 +2573,17 @@ func _update_second_presser() -> void:
 
 func _handle_player_movement(delta: float) -> void:
 	if controlled_player == null or controlled_player.is_sent_off:
+		return
+	if controlled_player == _throw_release_taker:
+		controlled_player.velocity = Vector3.ZERO
+		controlled_player.is_sprinting = false
+		return
+	if controlled_player.is_sliding():
+		controlled_player.position += controlled_player.velocity * delta
+		controlled_player.position.x = clampf(controlled_player.position.x, -PITCH_HALF_X + 0.8, PITCH_HALF_X - 0.8)
+		controlled_player.position.z = clampf(controlled_player.position.z, -PITCH_HALF_Z + 0.8, PITCH_HALF_Z - 0.8)
+		controlled_player.velocity *= pow(0.86, delta * 60.0)
+		controlled_player.is_sprinting = false
 		return
 	var kb := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var joy := joystick.output_vector if joystick != null else Vector2.ZERO
@@ -3009,10 +3067,10 @@ func _spawn_slide_dust(pos: Vector3) -> void:
 func _attempt_tackle(p: Footballer3D, is_slide: bool) -> void:
 	if p.tackle_cooldown > 0.0 or p.is_sent_off:
 		return
-	p.tackle_cooldown = 0.95 if is_slide else 0.72
-	p.trigger_tackle()
+	p.tackle_cooldown = 1.25 if is_slide else 0.72
+	p.trigger_tackle(is_slide)
 	if is_slide:
-		p.position += p.facing_dir * 1.4
+		p.velocity = p.facing_dir.normalized() * 5.2
 		p.stamina = maxf(0.08, p.stamina - 0.06)
 		_spawn_slide_dust(p.position)
 	if p == controlled_player:
@@ -3154,8 +3212,15 @@ func _get_opponent_backline_x(my_team: int) -> float:
 
 
 func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer3D]) -> void:
-	if p.stun_timer > 0.0 or p.is_sent_off:
+	if p.stun_timer > 0.0 or p.is_sent_off or p == _throw_release_taker:
 		p.velocity = Vector3.ZERO
+		p.is_sprinting = false
+		return
+	if p.is_sliding():
+		p.position += p.velocity * delta
+		p.position.x = clampf(p.position.x, -PITCH_HALF_X + 0.9, PITCH_HALF_X - 0.9)
+		p.position.z = clampf(p.position.z, -PITCH_HALF_Z + 0.9, PITCH_HALF_Z - 0.9)
+		p.velocity *= pow(0.86, delta * 60.0)
 		p.is_sprinting = false
 		return
 
@@ -3397,7 +3462,8 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 		if move_vec.x * attack_dir < speed * 0.28 and absf(p.position.x - attack_dir * PITCH_HALF_X) > 7.5:
 			move_vec.x = attack_dir * speed * 0.45
 	else:
-		move_vec += sep
+		if dist_to_target > 0.65 or sep.length() > 1.35:
+			move_vec += sep
 
 	if move_vec.length() > 0.45:
 		var max_s := p.get_effective_sprint_speed() * ai_spd_mult
@@ -3539,6 +3605,7 @@ func _check_ball_pickup() -> void:
 					ball.owner_player = p
 					ball.last_touch_team = p.team_id
 					ball.last_touch_name = p.player_name
+					p.trigger_gk_catch()
 					_hitstop_timer = 0.022
 					_show_commentary("¡Atajadón de %s!" % p.player_name)
 			elif not p.is_goalkeeper and ball.velocity.length() > 21.5 and ball.last_touch_team != p.team_id and ball.position.y < 1.85:
@@ -3969,6 +4036,8 @@ func _show_referee_card(offender: Footballer3D, is_red: bool) -> void:
 
 
 func _reset_kickoff() -> void:
+	_throw_release_taker = null
+	_throw_release_timer = 0.0
 	ball.reset_to(Vector3.ZERO)
 	for p in players:
 		if p.is_sent_off:

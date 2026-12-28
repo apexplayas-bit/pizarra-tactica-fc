@@ -34,14 +34,18 @@ var _kick_timer: float = 0.0
 var _kick_duration: float = 0.32
 var _kick_is_shot: bool = false
 var _tackle_timer: float = 0.0
+var _tackle_duration: float = 1.14
+var _tackle_is_slide: bool = true
 var _header_timer: float = 0.0
 var _skill_timer: float = 0.0
 var _dive_timer: float = 0.0
 var _dive_dir: float = 1.0
 var _dive_height_mode: int = 1 # 0 = low collapse, 1 = mid stretch, 2 = high top-corner parry
+var _catch_timer: float = 0.0
 var _throw_timer: float = 0.0
 var _corner_timer: float = 0.0
 var _complain_timer: float = 0.0
+var _is_running_anim: bool = false
 var _run_phase: float = 0.0
 var _idle_phase: float = 0.0
 var _celeb_style: int = 0
@@ -119,6 +123,8 @@ static var _glb_scene: PackedScene = null
 static var _gk_glb_scene: PackedScene = null
 static var _pro_glb_scene: PackedScene = null
 static var _glb_checked: bool = false
+static var _tripo_outfield_lib: AnimationLibrary = null
+static var _tripo_gk_lib: AnimationLibrary = null
 
 const GLB_MODEL_PATH := "res://assets/models/footballer_rigged.glb"
 const GK_GLB_MODEL_PATH := "res://assets/models/goalkeeper_rigged.glb"
@@ -136,6 +142,7 @@ var _is_tripo_rig: bool = false
 var _skel: Skeleton3D = null
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
+var _b_boneroot: int = -1
 var _b_hips: int = -1
 var _b_spine: int = -1
 var _b_spine01: int = -1
@@ -152,6 +159,7 @@ var _b_r_leg: int = -1
 var _b_l_hand: int = -1
 var _b_r_hand: int = -1
 var _tripo_scale: float = 1.22
+var _tripo_rest_hip_xz: Vector2 = Vector2.ZERO
 
 
 func setup_character(
@@ -518,6 +526,7 @@ func _build_glb_character(
 	# Cache bone indices (supports both Tripo 78-bone & Mixamo 24-bone rigs)
 	if _skel != null:
 		if _is_tripo_rig:
+			_b_boneroot = _skel.find_bone("BoneRoot")
 			_b_hips = _skel.find_bone("Hip")
 			_b_spine = _skel.find_bone("Spine02")
 			_b_spine01 = _skel.find_bone("Spine01")
@@ -531,6 +540,9 @@ func _build_glb_character(
 			_b_l_leg = _skel.find_bone("L_Calf")
 			_b_r_upleg = _skel.find_bone("R_Thigh")
 			_b_r_leg = _skel.find_bone("R_Calf")
+			if _b_hips >= 0:
+				var hip_gr := _skel.get_bone_global_rest(_b_hips).origin
+				_tripo_rest_hip_xz = Vector2(hip_gr.x, hip_gr.z)
 		else:
 			_b_hips = _skel.find_bone("Hips")
 			_b_spine = _skel.find_bone("Spine")
@@ -594,26 +606,123 @@ func _build_glb_character(
 			decal_root.add_child(_back_name_lbl)
 		_refresh_back_labels()
 
-	# Configure native run/walk/idle loops & one-shot action clips (no loop)
+	# Configure native run/walk/idle loops & cleanly sliced action clips
 	if _is_tripo_rig and _skel != null:
 		_b_l_hand = _skel.find_bone("L_Hand")
 		_b_r_hand = _skel.find_bone("R_Hand")
 	if _anim_player != null:
 		_anim_player.callback_mode_process = AnimationPlayer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		for aname in ["run", "walk", "idle"]:
-			if _anim_player.has_animation(aname):
-				var anim := _anim_player.get_animation(aname)
-				if anim != null:
-					anim.loop_mode = Animation.LOOP_LINEAR
-		for one_shot in ["RemateCabeza", "Barrida", "SaqueBanda"]:
-			if _anim_player.has_animation(one_shot):
-				var os_anim := _anim_player.get_animation(one_shot)
-				if os_anim != null:
-					os_anim.loop_mode = Animation.LOOP_NONE
-		if _anim_player.has_animation("walk"):
-			_anim_player.play("walk")
-			_anim_player.seek(0.0, true)
-			_current_anim = "walk"
+		if _is_tripo_rig:
+			_install_tripo_clean_library(_anim_player, is_goalkeeper)
+			var start_clip := "idle" if _anim_player.has_animation("idle") else "walk"
+			_anim_player.play(start_clip)
+			_anim_player.seek(fmod(float(jersey_number) * 0.37, 2.5), true)
+			_current_anim = start_clip
+		else:
+			for aname in ["run", "walk", "idle"]:
+				if _anim_player.has_animation(aname):
+					var anim := _anim_player.get_animation(aname)
+					if anim != null:
+						anim.loop_mode = Animation.LOOP_LINEAR
+			if _anim_player.has_animation("walk"):
+				_anim_player.play("walk")
+				_anim_player.seek(0.0, true)
+				_current_anim = "walk"
+
+
+static func _slice_tripo_anim(src: Animation, t_start: float, t_end: float, loop_m: Animation.LoopMode) -> Animation:
+	var dst := Animation.new()
+	var dur := maxf(0.05, t_end - t_start)
+	dst.length = dur
+	dst.loop_mode = loop_m
+	dst.step = src.step
+	var tc := src.get_track_count()
+	for ti in range(tc):
+		var ttype := src.track_get_type(ti)
+		if ttype != Animation.TYPE_POSITION_3D and ttype != Animation.TYPE_ROTATION_3D and ttype != Animation.TYPE_SCALE_3D:
+			continue
+		var nt := dst.add_track(ttype)
+		dst.track_set_path(nt, src.track_get_path(ti))
+		dst.track_set_interpolation_type(nt, src.track_get_interpolation_type(ti))
+		dst.track_set_interpolation_loop_wrap(nt, loop_m != Animation.LOOP_NONE)
+		var kc := src.track_get_key_count(ti)
+		if ttype == Animation.TYPE_POSITION_3D:
+			dst.position_track_insert_key(nt, 0.0, src.position_track_interpolate(ti, t_start))
+			for ki in range(kc):
+				var kt := src.track_get_key_time(ti, ki)
+				if kt > t_start + 0.002 and kt < t_end - 0.002:
+					dst.position_track_insert_key(nt, kt - t_start, src.track_get_key_value(ti, ki))
+			dst.position_track_insert_key(nt, dur, src.position_track_interpolate(ti, t_end))
+		elif ttype == Animation.TYPE_ROTATION_3D:
+			dst.rotation_track_insert_key(nt, 0.0, src.rotation_track_interpolate(ti, t_start))
+			for ki in range(kc):
+				var kt := src.track_get_key_time(ti, ki)
+				if kt > t_start + 0.002 and kt < t_end - 0.002:
+					dst.rotation_track_insert_key(nt, kt - t_start, src.track_get_key_value(ti, ki))
+			dst.rotation_track_insert_key(nt, dur, src.rotation_track_interpolate(ti, t_end))
+		elif ttype == Animation.TYPE_SCALE_3D:
+			dst.scale_track_insert_key(nt, 0.0, src.scale_track_interpolate(ti, t_start))
+			for ki in range(kc):
+				var kt := src.track_get_key_time(ti, ki)
+				if kt > t_start + 0.002 and kt < t_end - 0.002:
+					dst.scale_track_insert_key(nt, kt - t_start, src.track_get_key_value(ti, ki))
+			dst.scale_track_insert_key(nt, dur, src.scale_track_interpolate(ti, t_end))
+	return dst
+
+
+static func _install_tripo_clean_library(ap: AnimationPlayer, for_gk: bool) -> void:
+	var cached: AnimationLibrary = _tripo_gk_lib if for_gk else _tripo_outfield_lib
+	if cached == null:
+		var lib := AnimationLibrary.new()
+		# 1. Calm centered idle (0.00..3.40s ping-pong, eliminates 15.33s sideways drift)
+		if ap.has_animation("idle"):
+			lib.add_animation("idle", _slice_tripo_anim(ap.get_animation("idle"), 0.0, 3.40, Animation.LOOP_PINGPONG))
+		# 2. Seamless full walk cycle (0.00..2.333s)
+		if ap.has_animation("walk"):
+			var w_src := ap.get_animation("walk")
+			lib.add_animation("walk", _slice_tripo_anim(w_src, 0.0, w_src.length, Animation.LOOP_LINEAR))
+		# 3. Seamless 1-stride run cycle (0.625..1.250s where start/end poses match < 0.02!)
+		if ap.has_animation("run"):
+			var r_src := ap.get_animation("run")
+			lib.add_animation("run", _slice_tripo_anim(r_src, 0.625, r_src.length, Animation.LOOP_LINEAR))
+		elif lib.has_animation("walk"):
+			lib.add_animation("run", lib.get_animation("walk"))
+		# 4. Crisp trimmed kick clips from the 11.0s football_pass timeline
+		if ap.has_animation("football_pass"):
+			var fp := ap.get_animation("football_pass")
+			lib.add_animation("kick_pass", _slice_tripo_anim(fp, 0.42, 1.12, Animation.LOOP_NONE))
+			lib.add_animation("kick_shot", _slice_tripo_anim(fp, 6.80, 7.62, Animation.LOOP_NONE))
+			lib.add_animation("standing_tackle", _slice_tripo_anim(fp, 0.45, 1.05, Animation.LOOP_NONE))
+			lib.add_animation("football_pass", lib.get_animation("kick_pass"))
+		# 5. Forward-facing protest gesture (0.40..1.85s, skips 90-degree torso twist)
+		if ap.has_animation("complain_02"):
+			lib.add_animation("complain_02", _slice_tripo_anim(ap.get_animation("complain_02"), 0.40, 1.85, Animation.LOOP_PINGPONG))
+		# 6. Custom action clips (RemateCabeza trimmed for immediate takeoff, Barrida & SaqueBanda intact)
+		if ap.has_animation("RemateCabeza"):
+			lib.add_animation("RemateCabeza", _slice_tripo_anim(ap.get_animation("RemateCabeza"), 0.22, 1.18, Animation.LOOP_NONE))
+		if ap.has_animation("Barrida"):
+			var b_anim := ap.get_animation("Barrida").duplicate() as Animation
+			b_anim.loop_mode = Animation.LOOP_NONE
+			lib.add_animation("Barrida", b_anim)
+		if ap.has_animation("SaqueBanda"):
+			var s_anim := ap.get_animation("SaqueBanda").duplicate() as Animation
+			s_anim.loop_mode = Animation.LOOP_NONE
+			lib.add_animation("SaqueBanda", s_anim)
+		# 7. Goalkeeper save (0.62..1.48s, skips 0.62s jog lead-in) & jump catch (0.42..1.72s)
+		if ap.has_animation("football_save"):
+			lib.add_animation("gk_save", _slice_tripo_anim(ap.get_animation("football_save"), 0.62, 1.48, Animation.LOOP_NONE))
+			lib.add_animation("football_save", lib.get_animation("gk_save"))
+		if ap.has_animation("football_catch"):
+			lib.add_animation("gk_catch", _slice_tripo_anim(ap.get_animation("football_catch"), 0.42, 1.72, Animation.LOOP_NONE))
+			lib.add_animation("football_catch", lib.get_animation("gk_catch"))
+		if for_gk:
+			_tripo_gk_lib = lib
+		else:
+			_tripo_outfield_lib = lib
+		cached = lib
+	if ap.has_animation_library(""):
+		ap.remove_animation_library("")
+	ap.add_animation_library("", cached)
 
 
 func _build_athletic_mesh(
@@ -1202,16 +1311,45 @@ func set_second_presser(active: bool) -> void:
 
 func trigger_kick(is_shot := false) -> void:
 	_kick_is_shot = is_shot
-	_kick_duration = 0.38 if is_shot else 0.28
-	_kick_timer = _kick_duration
+	if _is_tripo_rig:
+		_kick_duration = 0.52 if is_shot else 0.42
+		_kick_timer = _kick_duration
+		var clip := "kick_shot" if (is_shot and _anim_player != null and _anim_player.has_animation("kick_shot")) else "kick_pass"
+		_play_glb_anim(clip, 0.06, true)
+	else:
+		_kick_duration = 0.38 if is_shot else 0.28
+		_kick_timer = _kick_duration
 
 
-func trigger_tackle() -> void:
-	_tackle_timer = 1.15 if (_is_tripo_rig and _anim_player != null and _anim_player.has_animation("Barrida")) else 0.44
+func trigger_tackle(is_slide := true) -> void:
+	_tackle_is_slide = is_slide
+	if _is_tripo_rig and _anim_player != null:
+		if is_slide and _anim_player.has_animation("Barrida"):
+			_tackle_duration = 1.14
+			_tackle_timer = _tackle_duration
+			_play_glb_anim("Barrida", 0.07, true)
+		elif _anim_player.has_animation("standing_tackle"):
+			_tackle_duration = 0.34
+			_tackle_timer = _tackle_duration
+			_play_glb_anim("standing_tackle", 0.05, true)
+		else:
+			_tackle_duration = 0.44
+			_tackle_timer = _tackle_duration
+	else:
+		_tackle_duration = 0.44
+		_tackle_timer = _tackle_duration
+
+
+func is_sliding() -> bool:
+	return _tackle_timer > 0.0 and _tackle_is_slide
 
 
 func trigger_header() -> void:
-	_header_timer = 1.29 if (_is_tripo_rig and _anim_player != null and _anim_player.has_animation("RemateCabeza")) else 0.48
+	if _is_tripo_rig and _anim_player != null and _anim_player.has_animation("RemateCabeza"):
+		_header_timer = 0.68
+		_play_glb_anim("RemateCabeza", 0.08, true)
+	else:
+		_header_timer = 0.48
 
 
 func trigger_skill_move() -> void:
@@ -1226,11 +1364,37 @@ func is_doing_skill() -> bool:
 func trigger_dive(lateral_dir: float, height_mode: int = 1) -> void:
 	_dive_dir = 1.0 if lateral_dir >= 0.0 else -1.0
 	_dive_height_mode = clampi(height_mode, 0, 2)
-	_dive_timer = 0.80
+	_dive_timer = 0.78
+	if _is_tripo_rig and _anim_player != null:
+		var clip := "gk_catch" if (_dive_height_mode == 2 and _anim_player.has_animation("gk_catch")) else "gk_save"
+		if _anim_player.has_animation(clip):
+			_play_glb_anim(clip, 0.06, true)
+
+
+func trigger_gk_catch() -> void:
+	if not is_goalkeeper:
+		return
+	if _is_tripo_rig and _anim_player != null and _anim_player.has_animation("gk_catch"):
+		_catch_timer = 0.88
+		_play_glb_anim("gk_catch", 0.08, true)
 
 
 func trigger_throw_in() -> void:
-	_throw_timer = 1.58 if (_is_tripo_rig and _anim_player != null and _anim_player.has_animation("SaqueBanda")) else 0.56
+	if _is_tripo_rig and _anim_player != null and _anim_player.has_animation("SaqueBanda"):
+		_throw_timer = 1.58
+		_play_glb_anim("SaqueBanda", 0.08, true)
+	else:
+		_throw_timer = 0.56
+
+
+func snap_facing(dir: Vector3) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length_squared() < 0.0001:
+		return
+	facing_dir = d.normalized()
+	_prev_facing_dir = facing_dir
+	if _visual_root != null:
+		_visual_root.rotation.y = atan2(facing_dir.x, facing_dir.z)
 
 
 func get_throw_hands_world_pos() -> Vector3:
@@ -1248,6 +1412,8 @@ func trigger_corner_kick() -> void:
 
 func trigger_complain(duration := 1.4) -> void:
 	_complain_timer = maxf(_complain_timer, duration)
+	if _is_tripo_rig and _anim_player != null and _anim_player.has_animation("complain_02"):
+		_play_glb_anim("complain_02", 0.12, true)
 
 
 func is_diving() -> bool:
@@ -1280,12 +1446,15 @@ func apply_shoulder_nudge(dir: Vector3, strength: float) -> void:
 func reset_pose() -> void:
 	_kick_timer = 0.0
 	_tackle_timer = 0.0
+	_tackle_is_slide = false
 	_header_timer = 0.0
 	_throw_timer = 0.0
 	_corner_timer = 0.0
 	_complain_timer = 0.0
 	_skill_timer = 0.0
 	_dive_timer = 0.0
+	_catch_timer = 0.0
+	_is_running_anim = false
 	_stumble_timer = 0.0
 	_feint_timer = 0.0
 	feint_cooldown = 0.0
@@ -1305,16 +1474,20 @@ func reset_pose() -> void:
 		_body_pivot.rotation = Vector3.ZERO
 	if _torso_pivot != null:
 		_torso_pivot.rotation = Vector3.ZERO
+	if _shadow_disc != null:
+		_shadow_disc.position = Vector3(0.0, 0.020, 0.0)
 	if _use_glb_rig:
 		if _skel != null:
 			_skel.reset_bone_poses()
-		if _anim_player != null and _anim_player.has_animation("walk"):
-			_anim_player.play("walk")
-			_anim_player.seek(0.0, true)
-			_current_anim = "walk"
+		if _anim_player != null:
+			var idle_a := "idle" if (_is_tripo_rig and _anim_player.has_animation("idle")) else "walk"
+			if _anim_player.has_animation(idle_a):
+				_anim_player.play(idle_a)
+				_anim_player.seek(0.0, true)
+				_current_anim = idle_a
 
 
-func _play_glb_anim(anim_name: String, blend := 0.14) -> void:
+func _play_glb_anim(anim_name: String, blend := 0.14, force_restart := false) -> void:
 	if _anim_player == null:
 		return
 	var target := anim_name
@@ -1323,10 +1496,14 @@ func _play_glb_anim(anim_name: String, blend := 0.14) -> void:
 			target = "walk"
 		elif target == "idle" and _anim_player.has_animation("walk"):
 			target = "walk"
+		elif (target == "kick_pass" or target == "kick_shot" or target == "standing_tackle") and _anim_player.has_animation("football_pass"):
+			target = "football_pass"
 		else:
 			return
-	if _current_anim != target:
+	if force_restart or _current_anim != target:
 		_anim_player.play(target, blend)
+		if force_restart:
+			_anim_player.seek(0.0, true)
 		_current_anim = target
 
 
@@ -1340,129 +1517,216 @@ func _add_bone_rot(bone_idx: int, euler: Vector3) -> void:
 func _set_clean_glb_pose(anim_name: String, t_pos := 0.0) -> void:
 	if _skel != null:
 		_skel.reset_bone_poses()
-	_play_glb_anim(anim_name, 0.0)
+	_play_glb_anim(anim_name, 0.0, true)
 	if _anim_player != null:
 		_anim_player.seek(t_pos, true)
 
 
-func _lock_tripo_root(upright_head := false) -> void:
-	if _skel == null:
+func _lock_tripo_root_xz() -> void:
+	if _skel == null or _b_hips < 0:
 		return
-	if _b_hips >= 0:
+	# Cancel horizontal XZ root drift in skeleton space while preserving 100% of vertical Y bounce/crouch/jump!
+	if _b_boneroot >= 0:
+		var br_t := _skel.get_bone_pose(_b_boneroot)
+		var hip_global := br_t * _skel.get_bone_pose_position(_b_hips)
+		var locked_global := Vector3(_tripo_rest_hip_xz.x, hip_global.y, _tripo_rest_hip_xz.y)
+		_skel.set_bone_pose_position(_b_hips, br_t.affine_inverse() * locked_global)
+	else:
 		var rest_p := _skel.get_bone_rest(_b_hips).origin
-		_skel.set_bone_pose_position(_b_hips, rest_p)
-	if upright_head:
-		if _b_neck >= 0:
-			_skel.set_bone_pose_rotation(_b_neck, _skel.get_bone_rest(_b_neck).basis.get_rotation_quaternion())
-		if _b_head >= 0:
-			_skel.set_bone_pose_rotation(_b_head, _skel.get_bone_rest(_b_head).basis.get_rotation_quaternion())
+		var cur_p := _skel.get_bone_pose_position(_b_hips)
+		_skel.set_bone_pose_position(_b_hips, Vector3(rest_p.x, cur_p.y, rest_p.z))
 
 
 func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, conceded: bool) -> void:
 	if _is_tripo_rig:
 		_body_pivot.position.x = lerpf(_body_pivot.position.x, 0.0, minf(1.0, delta * 14.0))
 		_body_pivot.position.z = lerpf(_body_pivot.position.z, 0.0, minf(1.0, delta * 14.0))
+		if _shadow_disc != null and not is_sliding():
+			_shadow_disc.position = _shadow_disc.position.lerp(Vector3(0.0, 0.020, 0.0), minf(1.0, delta * 14.0))
+
+		# 1. Celebrations
 		if celebrating:
-			_run_phase += delta * 9.5
-			_play_glb_anim("run", 0.12)
+			_run_phase += delta * 8.5
+			_play_glb_anim("run", 0.14)
 			if _anim_player != null:
-				_anim_player.advance(delta * 1.1)
-			_body_pivot.position.y = absf(sin(_run_phase)) * 0.36
+				_anim_player.advance(delta * 1.45)
+			_body_pivot.position.y = absf(sin(_run_phase)) * 0.28
 			_body_pivot.rotation = Vector3.ZERO
-			_lock_tripo_root()
+			_lock_tripo_root_xz()
 			return
+
+		# 2. Conceded / Referee Protest
 		if conceded or _complain_timer > 0.0:
 			if _complain_timer > 0.0:
 				_complain_timer = maxf(0.0, _complain_timer - delta)
 			_play_glb_anim("complain_02", 0.14)
 			if _anim_player != null:
-				_anim_player.advance(delta * 1.0)
+				_anim_player.advance(delta * 1.05)
 			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 10.0))
 			_body_pivot.rotation = Vector3.ZERO
-			_lock_tripo_root()
+			_lock_tripo_root_xz()
 			return
+
+		# 3. 360 Ruleta / Skill Move Spin
+		if _skill_timer > 0.0:
+			_skill_timer = maxf(0.0, _skill_timer - delta)
+			_play_glb_anim("run", 0.08)
+			if _anim_player != null:
+				_anim_player.advance(delta * 1.75)
+			_visual_root.rotation.y += delta * (TAU / 0.42)
+			_body_pivot.position.y = 0.08 * sin((_skill_timer / 0.42) * PI)
+			_body_pivot.rotation = Vector3.ZERO
+			_lock_tripo_root_xz()
+			return
+
+		# 4. Goalkeeper Dive (high top-corner uses soaring gk_catch; low/mid uses gk_save!)
 		if _dive_timer > 0.0:
 			_dive_timer = maxf(0.0, _dive_timer - delta)
-			var norm_t := 1.0 - (_dive_timer / 0.80)
-			var arc := sin(minf(1.0, norm_t * 1.2) * PI)
-			_play_glb_anim("football_save", 0.08)
+			var norm_t := 1.0 - (_dive_timer / 0.78)
+			var arc := sin(minf(1.0, norm_t * 1.18) * PI)
+			var dive_clip := "gk_catch" if (_dive_height_mode == 2 and _anim_player != null and _anim_player.has_animation("gk_catch")) else "gk_save"
+			_play_glb_anim(dive_clip, 0.06)
 			if _anim_player != null:
-				_anim_player.advance(delta * 1.25)
-			_body_pivot.position.y = arc * (0.25 if _dive_height_mode == 0 else 0.72)
-			_body_pivot.rotation.z = _dive_dir * arc * 1.05
-			_lock_tripo_root()
+				_anim_player.advance(delta * (1.50 if dive_clip == "gk_catch" else 1.15))
+			var lift := 0.14 if _dive_height_mode == 0 else (0.34 if _dive_height_mode == 1 else 0.42)
+			var max_roll := 0.92 if _dive_height_mode == 0 else (0.86 if _dive_height_mode == 1 else 0.72)
+			_body_pivot.position.y = arc * lift
+			_body_pivot.rotation.z = _dive_dir * arc * max_roll
+			_body_pivot.rotation.x = 0.0
+			_lock_tripo_root_xz()
+			if _dive_timer <= 0.0:
+				_play_glb_anim("idle", 0.15)
 			return
-		if _kick_timer > 0.0:
-			_kick_timer = maxf(0.0, _kick_timer - delta)
-			_play_glb_anim("football_pass", 0.06)
+
+		# 5. Goalkeeper One-Shot Jump Catch (returns cleanly to idle, never loops forever!)
+		if _catch_timer > 0.0:
+			_catch_timer = maxf(0.0, _catch_timer - delta)
+			_play_glb_anim("gk_catch", 0.08)
 			if _anim_player != null:
-				_anim_player.advance(delta * (1.55 if _kick_is_shot else 1.35))
+				_anim_player.advance(delta * 1.48)
 			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
-			_body_pivot.rotation = Vector3(0.09 if _kick_is_shot else 0.06, 0.0, 0.0)
-			_lock_tripo_root()
-			return
-		if _header_timer > 0.0 and _anim_player != null and _anim_player.has_animation("RemateCabeza"):
-			_header_timer = maxf(0.0, _header_timer - delta)
-			_play_glb_anim("RemateCabeza", 0.10)
-			_anim_player.advance(delta)
-			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 10.0))
 			_body_pivot.rotation = Vector3.ZERO
-			_lock_tripo_root()
-			if _header_timer <= 0.0:
-				_play_glb_anim("run" if horiz_speed > 5.4 else "idle", 0.15)
+			_lock_tripo_root_xz()
+			if _catch_timer <= 0.0:
+				_play_glb_anim("idle", 0.15)
 			return
+
+		# 6. Throw-In (SaqueBanda — one-shot, synced with 0.90s ball release in match_3d.gd)
 		if _throw_timer > 0.0 and _anim_player != null and _anim_player.has_animation("SaqueBanda"):
 			_throw_timer = maxf(0.0, _throw_timer - delta)
-			_play_glb_anim("SaqueBanda", 0.10)
+			_play_glb_anim("SaqueBanda", 0.08)
 			_anim_player.advance(delta)
-			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 10.0))
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
 			_body_pivot.rotation = Vector3.ZERO
-			_lock_tripo_root()
+			_lock_tripo_root_xz()
 			if _throw_timer <= 0.0:
 				_play_glb_anim("idle", 0.15)
 			return
+
+		# 7. Aerial Header (RemateCabeza — immediate takeoff, preserves vertical Hip.y leap!)
+		if _header_timer > 0.0 and _anim_player != null and _anim_player.has_animation("RemateCabeza"):
+			_header_timer = maxf(0.0, _header_timer - delta)
+			_play_glb_anim("RemateCabeza", 0.08)
+			_anim_player.advance(delta * 1.41)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
+			_body_pivot.rotation = Vector3.ZERO
+			_lock_tripo_root_xz()
+			if _header_timer <= 0.0:
+				_play_glb_anim("run" if horiz_speed > 3.8 else "idle", 0.15)
+			return
+
+		# 8. Slide Tackle (Barrida) vs Standing Poke Tackle (standing_tackle)
 		if _tackle_timer > 0.0:
 			var prev_tk := _tackle_timer
 			_tackle_timer = maxf(0.0, _tackle_timer - delta)
-			if _anim_player != null and _anim_player.has_animation("Barrida"):
-				_play_glb_anim("Barrida", 0.08)
-				_anim_player.advance(delta * 1.63) # Snappy 1.15s playback of 1.88s Barrida clip
+			if _tackle_is_slide and _anim_player != null and _anim_player.has_animation("Barrida"):
+				_play_glb_anim("Barrida", 0.07)
+				_anim_player.advance(delta * 1.64) # Snappy 1.14s playback of 1.875s Barrida
 				_body_pivot.position.y = 0.0
 				_body_pivot.rotation = Vector3.ZERO
-				# Allow Barrida's Hip slide forward; on finish transfer 0.57 * scale so player never snaps back!
+				# Track contact shadow smoothly under sliding hip
+				if _shadow_disc != null:
+					var prog_b := clampf(1.0 - (_tackle_timer / maxf(0.01, _tackle_duration)), 0.0, 1.0)
+					var slide_d := sin(minf(1.0, prog_b * 1.4) * PI * 0.5) * (0.57 * _tripo_scale)
+					_shadow_disc.position = Vector3(facing_dir.x * slide_d, 0.020, facing_dir.z * slide_d)
+				# On finish transfer 0.57 * scale forward so player never snaps back!
 				if prev_tk > 0.0 and _tackle_timer <= 0.0:
 					position += facing_dir.normalized() * (0.57 * _tripo_scale)
 					position.x = clampf(position.x, -46.0, 46.0)
 					position.z = clampf(position.z, -30.0, 30.0)
-					_lock_tripo_root()
-					_play_glb_anim("run" if horiz_speed > 5.4 else "idle", 0.15)
+					if _shadow_disc != null:
+						_shadow_disc.position = Vector3(0.0, 0.020, 0.0)
+					_lock_tripo_root_xz()
+					_play_glb_anim("run" if horiz_speed > 3.8 else "idle", 0.15)
 			else:
-				_play_glb_anim("run", 0.08)
-				var t_arc := sin((1.0 - _tackle_timer / 0.44) * PI)
-				_body_pivot.position.y = -0.32 * t_arc
-				_body_pivot.rotation.x = -0.95 * t_arc
-				_body_pivot.rotation.z = 0.0
-				_lock_tripo_root()
+				_play_glb_anim("standing_tackle", 0.05)
+				if _anim_player != null:
+					_anim_player.advance(delta * 1.76)
+				_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 14.0))
+				_body_pivot.rotation = Vector3(0.04, 0.0, 0.0)
+				_lock_tripo_root_xz()
+				if prev_tk > 0.0 and _tackle_timer <= 0.0:
+					_play_glb_anim("run" if horiz_speed > 3.8 else "idle", 0.14)
 			return
+
+		# 9. Pass & Power Shot (crisp sliced kick_pass / kick_shot clips!)
+		if _kick_timer > 0.0:
+			var prev_k := _kick_timer
+			_kick_timer = maxf(0.0, _kick_timer - delta)
+			var k_clip := "kick_shot" if _kick_is_shot else "kick_pass"
+			_play_glb_anim(k_clip, 0.06)
+			if _anim_player != null:
+				_anim_player.advance(delta * (1.58 if _kick_is_shot else 1.66))
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 14.0))
+			_body_pivot.rotation = Vector3(0.04 if _kick_is_shot else 0.02, 0.0, 0.0)
+			_lock_tripo_root_xz()
+			if prev_k > 0.0 and _kick_timer <= 0.0:
+				_play_glb_anim("run" if horiz_speed > 3.8 else ("walk" if horiz_speed > 0.55 else "idle"), 0.14)
+			return
+
+		# 10. Ground-Speed-Matched Locomotion (seamless run/walk cycles + hysteresis, ZERO moonwalk!)
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 14.0))
-		var stam_cad := lerpf(0.76, 1.0, clampf(stamina / 0.40, 0.0, 1.0))
-		if horiz_speed > 5.4:
-			_play_glb_anim("run", 0.20)
+		var stam_cad := lerpf(0.84, 1.0, clampf(stamina / 0.35, 0.0, 1.0))
+
+		if is_goalkeeper:
+			if horiz_speed > 0.50:
+				_play_glb_anim("walk", 0.16)
+				if _anim_player != null:
+					_anim_player.advance(delta * clampf(horiz_speed / 1.75, 0.85, 2.35))
+				_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.02, minf(1.0, delta * 10.0))
+			else:
+				_play_glb_anim("idle", 0.18)
+				if _anim_player != null:
+					_anim_player.advance(delta * 0.95)
+				_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 10.0))
+			_lock_tripo_root_xz()
+			return
+
+		if not _is_running_anim and (horiz_speed > 3.8 or (is_sprinting and horiz_speed > 2.4)):
+			_is_running_anim = true
+		elif _is_running_anim and horiz_speed < 3.1:
+			_is_running_anim = false
+
+		if _is_running_anim:
+			_play_glb_anim("run", 0.15)
 			if _anim_player != null:
-				_anim_player.advance(delta * clampf(horiz_speed / 7.5, 0.85, 1.85) * stam_cad)
-			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.08, minf(1.0, delta * 10.0))
-		elif horiz_speed > 0.45:
-			_play_glb_anim("walk", 0.20)
+				# Native run_clean covers ~5.6 m/s at 1.0x -> exact 1:1 stride match up to 14 m/s!
+				_anim_player.advance(delta * clampf(horiz_speed / 5.4, 0.95, 2.55) * stam_cad)
+			var sprint_lean := 0.035 if is_sprinting else 0.0
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, sprint_lean, minf(1.0, delta * 10.0))
+		elif horiz_speed > 0.55:
+			_play_glb_anim("walk", 0.16)
 			if _anim_player != null:
-				_anim_player.advance(delta * clampf(horiz_speed / 3.2, 0.8, 1.75) * stam_cad)
-			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.03, minf(1.0, delta * 10.0))
-		else:
-			_play_glb_anim("football_catch" if (is_goalkeeper and has_ball) else "idle", 0.22)
-			if _anim_player != null:
-				_anim_player.advance(delta * 0.9)
+				# Native walk covers ~1.51 m/s at 1.0x -> synced to actual jog/walk ground speed!
+				_anim_player.advance(delta * clampf(horiz_speed / 1.65, 0.85, 2.35) * stam_cad)
 			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 10.0))
-		_lock_tripo_root(true)
+		else:
+			_play_glb_anim("idle", 0.18)
+			if _anim_player != null:
+				_anim_player.advance(delta * 0.90)
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 10.0))
+		_lock_tripo_root_xz()
 		return
 
 	# 1. Clean Athletic Goal Celebrations (zero bone distortion)
@@ -1727,24 +1991,41 @@ func update_animation(delta: float, celebrating := false, conceded := false) -> 
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	var turn_delta := 0.0
-	if horiz_speed > 0.30 and _dive_timer <= 0.0 and _skill_timer <= 0.0:
-		var new_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
-		turn_delta = angle_difference(atan2(_prev_facing_dir.x, _prev_facing_dir.z), atan2(new_dir.x, new_dir.z))
-		_prev_facing_dir = new_dir
-		facing_dir = new_dir
+	var action_locks_facing := (_dive_timer > 0.0 or _skill_timer > 0.0 or _throw_timer > 0.0 or is_sliding())
+	if not action_locks_facing:
+		if is_goalkeeper and has_look_target and horiz_speed < 6.0:
+			# Keep goalkeepers facing the ball/play while shuffling laterally on the goal line!
+			var to_ball_gk := Vector3(look_target_world.x - position.x, 0.0, look_target_world.z - position.z)
+			if to_ball_gk.length_squared() > 0.25:
+				facing_dir = to_ball_gk.normalized()
+				_prev_facing_dir = facing_dir
+		elif horiz_speed > 0.75:
+			var new_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
+			turn_delta = angle_difference(atan2(_prev_facing_dir.x, _prev_facing_dir.z), atan2(new_dir.x, new_dir.z))
+			_prev_facing_dir = new_dir
+			facing_dir = new_dir
+		elif has_look_target and _kick_timer <= 0.0 and not celebrating:
+			# Stationary outfield players gently face the ball instead of staring at the touchline
+			var to_ball_idle := Vector3(look_target_world.x - position.x, 0.0, look_target_world.z - position.z)
+			if to_ball_idle.length_squared() > 0.5:
+				facing_dir = to_ball_idle.normalized()
+				_prev_facing_dir = facing_dir
+	if _visual_root != null and _skill_timer <= 0.0 and _dive_timer <= 0.0:
 		var target_yaw := atan2(facing_dir.x, facing_dir.z)
-		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_yaw, minf(1.0, delta * 15.0))
-	# Banking lean into sharp turns + stumble imbalance wobble
-	var target_lean := clampf(-turn_delta * horiz_speed * 0.085, -0.22, 0.22)
+		var turn_rate := 16.0 if horiz_speed > 0.75 else 10.0
+		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_yaw, minf(1.0, delta * turn_rate))
+	# Banking lean into sharp turns + stumble imbalance wobble (subtle on Tripo rigs!)
+	var max_bank := 0.13 if _is_tripo_rig else 0.22
+	var target_lean := clampf(-turn_delta * horiz_speed * 0.065, -max_bank, max_bank) if horiz_speed > 1.5 else 0.0
 	if _stumble_timer > 0.0:
-		target_lean += sin(_idle_phase * 9.0) * 0.18
+		target_lean += sin(_idle_phase * 9.0) * (0.12 if _is_tripo_rig else 0.18)
 	elif _feint_timer > 0.0:
-		target_lean += (0.20 if sin(_idle_phase * 12.0) >= 0.0 else -0.20)
+		target_lean += (0.14 if sin(_idle_phase * 12.0) >= 0.0 else -0.14)
 	_lean_angle = lerpf(_lean_angle, target_lean, minf(1.0, delta * 12.0))
 	if _visual_root != null and _dive_timer <= 0.0:
 		_visual_root.rotation.z = _lean_angle
 	if _shadow_disc != null:
-		var air_s := 0.78 if (_header_timer > 0.12 or celebrating) else 1.0
+		var air_s := 0.76 if (_header_timer > 0.10 or _catch_timer > 0.15 or celebrating) else 1.0
 		_shadow_disc.scale = _shadow_disc.scale.lerp(Vector3(air_s, 1.0, air_s), minf(1.0, delta * 10.0))
 
 	if _use_glb_rig:

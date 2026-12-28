@@ -187,6 +187,9 @@ func kick(impulse: Vector3, kicker: Footballer3D, lock_time := 0.22, is_shot := 
 	if kicker != null:
 		last_touch_team = kicker.team_id
 		last_touch_name = kicker.player_name
+		var kick_h := Vector3(impulse.x, 0.0, impulse.z)
+		if kick_h.length_squared() > 0.25:
+			kicker.snap_facing(kick_h)
 		kicker.trigger_kick(is_shot)
 
 
