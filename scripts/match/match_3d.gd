@@ -263,6 +263,7 @@ func _sync_touch_visibility_for_gamepad(_dev := -1, _connected := false) -> void
 
 
 func _ready() -> void:
+	ShopDataScript.load_user_settings_into_game()
 	NTDataScript.ensure_registered(GameData)
 	ExtraLeaguesScript.ensure_registered(GameData)
 	if not GameData.match_config.has("ball_style") or str(GameData.match_config.get("ball_style", "clasico")) == "clasico":

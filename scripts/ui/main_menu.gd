@@ -15,6 +15,7 @@ const SoundtrackScript := preload("res://scripts/audio/menu_soundtrack.gd")
 
 
 func _ready() -> void:
+	ShopDataScript.load_user_settings_into_game()
 	NTDataScript.ensure_registered(GameData)
 	ExtraLeaguesScript.ensure_registered(GameData)
 	theme = UiTheme.theme_main

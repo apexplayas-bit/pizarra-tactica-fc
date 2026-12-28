@@ -135,7 +135,7 @@ func _rebuild_ui() -> void:
 		chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var cur_v := mini(int(ds[2]), int(ds[3]))
 		chip.text = ("%s ✓ (+%d)" % [str(ds[1]), int(ds[4])]) if done else ("%s %d/%d (+%d)" % [str(ds[1]), cur_v, int(ds[3]), int(ds[4])])
-		UiTheme.style_heading(chip, 10, UiTheme.COL_EMERALD if done else Color(0.84, 0.90, 0.96))
+		UiTheme.style_heading(chip, 10, UiTheme.COL_ACCENT if done else Color(0.84, 0.90, 0.96))
 		d_row.add_child(chip)
 
 	if not _status.is_empty():

@@ -119,7 +119,9 @@ func _btn_center(b: Dictionary) -> Vector2:
 	var rel: Vector2 = b["rel"]
 	var y_off := clampf(float(GameData.user_settings.get("touch_offset_y", 0.0)), 0.0, 60.0)
 	var x_off := clampf(float(GameData.user_settings.get("touch_margin_x", 0.0)), 0.0, 70.0)
-	return Vector2(size.x * rel.x - x_off * 0.55, size.y * rel.y - y_off * 0.4)
+	var px := clampf(float(GameData.user_settings.get("pad_off_x", 0.0)), -180.0, 90.0)
+	var py := clampf(float(GameData.user_settings.get("pad_off_y", 0.0)), -140.0, 70.0)
+	return Vector2(size.x * rel.x - x_off * 0.55 + px * 0.5, size.y * rel.y - y_off * 0.4 + py * 0.5)
 
 
 func _btn_radius(b: Dictionary) -> float:

@@ -1234,20 +1234,44 @@ func _build_tab_fichajes(parent: Control) -> void:
 		filter_bar.add_child(fb)
 
 	var srch := LineEdit.new()
-	srch.placeholder_text = "🔎 Buscar jugador o club..."
+	srch.placeholder_text = "🔎 Buscar jugador o club (todos los equipos)..."
 	srch.text = fichajes_search
 	srch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	srch.custom_minimum_size = Vector2(140, 30)
+	srch.custom_minimum_size = Vector2(150, 32)
 	srch.text_submitted.connect(func(new_t: String) -> void:
 		fichajes_search = new_t.strip_edges()
 		_rebuild_screen()
 	)
 	filter_bar.add_child(srch)
 
+	var b_search := Button.new()
+	b_search.text = "Buscar"
+	b_search.focus_mode = Control.FOCUS_NONE
+	b_search.custom_minimum_size = Vector2(68, 32)
+	UiTheme.style_primary_button(b_search, UiTheme.COL_INFO)
+	b_search.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		fichajes_search = srch.text.strip_edges()
+		_rebuild_screen()
+	)
+	filter_bar.add_child(b_search)
+
+	if not fichajes_search.is_empty():
+		var b_clr := Button.new()
+		b_clr.text = "×"
+		b_clr.focus_mode = Control.FOCUS_NONE
+		b_clr.custom_minimum_size = Vector2(32, 32)
+		b_clr.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			fichajes_search = ""
+			_rebuild_screen()
+		)
+		filter_bar.add_child(b_clr)
+
 	var b_sort := Button.new()
 	b_sort.text = "OVR ↓" if fichajes_sort == "ovr" else "Precio ↑"
 	b_sort.focus_mode = Control.FOCUS_NONE
-	b_sort.custom_minimum_size = Vector2(88, 30)
+	b_sort.custom_minimum_size = Vector2(82, 32)
 	b_sort.pressed.connect(func() -> void:
 		AudioManager.play_sfx("click")
 		fichajes_sort = "price" if fichajes_sort == "ovr" else "ovr"
@@ -1265,8 +1289,16 @@ func _build_tab_fichajes(parent: Control) -> void:
 	sc.add_child(sv)
 
 	var filtered_market: Array[Dictionary] = []
+	var seen_ids: Dictionary = {}
 	var q_low := fichajes_search.to_lower()
+	# Apply Transfermarkt realistic valuations to current market list
 	for p_raw in CareerManager.transfer_market:
+		var tm_v := ShopDataScript.estimate_transfermarkt_value(p_raw)
+		if float(p_raw.get("value", 0.0)) < tm_v * 0.65 or float(p_raw.get("value", 0.0)) > tm_v * 1.65:
+			p_raw["value"] = tm_v
+			p_raw["asking_price"] = snappedf(tm_v * 1.08, 0.1)
+			p_raw["release_clause"] = snappedf(tm_v * 1.40, 0.1)
+			p_raw["loan_fee"] = snappedf(maxf(0.2, tm_v * 0.18), 0.1)
 		var p_pos := str(p_raw.get("pos", ""))
 		if fichajes_pos_filter != "TODOS" and p_pos != fichajes_pos_filter:
 			continue
@@ -1275,6 +1307,50 @@ func _build_tab_fichajes(parent: Control) -> void:
 			if not hay.contains(q_low):
 				continue
 		filtered_market.append(p_raw)
+		seen_ids[str(p_raw.get("id", ""))] = true
+
+	# Global database search across ALL 209+ clubs whenever a search query is entered!
+	if not q_low.is_empty():
+		var owned_names: Dictionary = {}
+		for sq_p in CareerManager.squad:
+			owned_names[str(sq_p.get("name", "")).to_lower()] = true
+		var found_global := 0
+		for cid in GameData.clubs.keys():
+			if cid == CareerManager.club_id or cid == "CUSTOM_00":
+				continue
+			var c_info: Dictionary = GameData.clubs[cid]
+			var c_name := str(c_info.get("name", ""))
+			var club_matches := c_name.to_lower().contains(q_low)
+			var sq_list := GameData.generate_squad_for_club(cid, 0)
+			for sp_raw in sq_list:
+				var sp_name := str(sp_raw.get("name", ""))
+				if not club_matches and not sp_name.to_lower().contains(q_low):
+					continue
+				if owned_names.has(sp_name.to_lower()):
+					continue
+				var sp_id := str(sp_raw.get("id", ""))
+				if seen_ids.has(sp_id):
+					continue
+				var sp_pos := str(sp_raw.get("pos", ""))
+				if fichajes_pos_filter != "TODOS" and sp_pos != fichajes_pos_filter:
+					continue
+				var p_copy: Dictionary = sp_raw.duplicate(true)
+				var tm_val := ShopDataScript.estimate_transfermarkt_value(p_copy)
+				p_copy["value"] = tm_val
+				p_copy["asking_price"] = snappedf(tm_val * 1.12, 0.1)
+				p_copy["release_clause"] = snappedf(tm_val * 1.45, 0.1)
+				p_copy["loan_fee"] = snappedf(maxf(0.2, tm_val * 0.18), 0.1)
+				p_copy["from_club_id"] = cid
+				p_copy["from_club_name"] = c_name
+				p_copy["from_flag"] = str(c_info.get("flag", ""))
+				p_copy["_global_hit"] = true
+				filtered_market.append(p_copy)
+				seen_ids[sp_id] = true
+				found_global += 1
+				if found_global >= 35:
+					break
+			if found_global >= 35:
+				break
 	if fichajes_sort == "price":
 		filtered_market.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return float(a.get("asking_price", a.get("value", 0.0))) < float(b.get("asking_price", b.get("value", 0.0)))
@@ -1286,10 +1362,15 @@ func _build_tab_fichajes(parent: Control) -> void:
 
 	if filtered_market.is_empty():
 		var empty_l := Label.new()
-		empty_l.text = "No hay jugadores que coincidan con el filtro."
+		empty_l.text = "No se encontraron jugadores para '%s'." % fichajes_search if not fichajes_search.is_empty() else "No hay jugadores que coincidan con el filtro."
 		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		UiTheme.style_heading(empty_l, 13, UiTheme.COL_TEXT_MUTED)
 		sv.add_child(empty_l)
+	elif not q_low.is_empty():
+		var res_hdr := Label.new()
+		res_hdr.text = "🌐 %d resultado(s) encontrados en todo el mundo (Valores Transfermarkt)" % filtered_market.size()
+		UiTheme.style_heading(res_hdr, 11, UiTheme.COL_INFO)
+		sv.add_child(res_hdr)
 
 	for p in filtered_market:
 		var pid := str(p["id"])
@@ -1336,7 +1417,7 @@ func _build_tab_fichajes(parent: Control) -> void:
 		UiTheme.style_heading(name_l, 14, Color.WHITE)
 		info_v.add_child(name_l)
 		var sub_l := Label.new()
-		sub_l.text = "%d años  •  %s" % [int(p["age"]), str(p.get("from_club_name", "Agente Libre"))]
+		sub_l.text = "%d años  •  %s  •  VM: %s" % [int(p["age"]), str(p.get("from_club_name", "Agente Libre")), ShopDataScript.format_market_value(float(p["value"]))]
 		UiTheme.style_heading(sub_l, 10, UiTheme.COL_TEXT_MUTED)
 		info_v.add_child(sub_l)
 
@@ -1349,11 +1430,11 @@ func _build_tab_fichajes(parent: Control) -> void:
 		rh.add_child(ovr_p)
 
 		var asking := float(p.get("asking_price", p["value"]))
-		var clause := float(p.get("release_clause", float(p["value"]) * 1.35))
-		var loan_f := float(p.get("loan_fee", float(p["value"]) * 0.22))
+		var clause := float(p.get("release_clause", float(p["value"]) * 1.40))
+		var loan_f := float(p.get("loan_fee", float(p["value"]) * 0.18))
 		var stats := Label.new()
-		stats.text = "$%.1fM" % asking
-		stats.custom_minimum_size = Vector2(66, 0)
+		stats.text = ShopDataScript.format_market_value(asking)
+		stats.custom_minimum_size = Vector2(72, 0)
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		UiTheme.style_mono(stats, 13, UiTheme.COL_GOLD)
 		rh.add_child(stats)
@@ -1363,8 +1444,19 @@ func _build_tab_fichajes(parent: Control) -> void:
 		b_neg.focus_mode = Control.FOCUS_NONE
 		b_neg.custom_minimum_size = Vector2(92, 34)
 		UiTheme.style_primary_button(b_neg, UiTheme.COL_GOLD if pid == neg_player_id else UiTheme.COL_ACCENT)
+		var p_ref: Dictionary = p
 		b_neg.pressed.connect(func() -> void:
 			AudioManager.play_sfx("click")
+			if neg_player_id != pid and bool(p_ref.get("_global_hit", false)):
+				var already := false
+				for em in CareerManager.transfer_market:
+					if str(em.get("id", "")) == pid:
+						already = true
+						break
+				if not already:
+					var ins := p_ref.duplicate(true)
+					ins.erase("_global_hit")
+					CareerManager.transfer_market.append(ins)
 			neg_player_id = "" if neg_player_id == pid else pid
 			neg_offer_val = snappedf(asking * 0.90, 0.1)
 			_rebuild_screen()

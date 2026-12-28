@@ -317,3 +317,103 @@ static func get_suspension_games(slot: int, player_name: String) -> int:
 	var susp: Dictionary = d.get("suspensions", {})
 	return int(susp.get(player_name, 0))
 
+
+const SETTINGS_JSON_PATH := "user://playmaker_settings.json"
+
+
+static func save_user_settings(settings_dict: Dictionary) -> void:
+	var f := FileAccess.open(SETTINGS_JSON_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(settings_dict))
+		f.close()
+
+
+static func load_user_settings_into_game() -> void:
+	if not FileAccess.file_exists(SETTINGS_JSON_PATH):
+		return
+	var f := FileAccess.open(SETTINGS_JSON_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var d: Dictionary = parsed
+	for k in d.keys():
+		GameData.user_settings[k] = d[k]
+	AudioManager.set_music_volume(float(GameData.user_settings.get("music_vol", 0.75)))
+	AudioManager.set_sfx_volume(float(GameData.user_settings.get("sfx_vol", 0.85)))
+	AudioManager.set_crowd_volume(float(GameData.user_settings.get("crowd_vol", 0.75)))
+
+
+static func estimate_transfermarkt_value(p: Dictionary) -> float:
+	var ovr := int(p.get("ovr", 72))
+	var age := int(p.get("age", 25))
+	var pot := maxi(ovr, int(p.get("pot", ovr)))
+	var pos := str(p.get("pos", "MED")).to_upper()
+
+	# Piecewise Transfermarkt curve (€ Millions) calibrated to real market values
+	var base := 0.5
+	if ovr >= 91:
+		base = lerpf(155.0, 200.0, clampf(float(ovr - 91) / 3.0, 0.0, 1.0))
+	elif ovr >= 88:
+		base = lerpf(105.0, 150.0, float(ovr - 88) / 3.0)
+	elif ovr >= 85:
+		base = lerpf(62.0, 100.0, float(ovr - 85) / 3.0)
+	elif ovr >= 82:
+		base = lerpf(32.0, 58.0, float(ovr - 82) / 3.0)
+	elif ovr >= 79:
+		base = lerpf(15.0, 30.0, float(ovr - 79) / 3.0)
+	elif ovr >= 75:
+		base = lerpf(6.0, 14.0, float(ovr - 75) / 4.0)
+	elif ovr >= 70:
+		base = lerpf(1.6, 5.5, float(ovr - 70) / 5.0)
+	else:
+		base = clampf(0.2 + float(ovr - 55) * 0.09, 0.2, 1.5)
+
+	# Age curve (Transfermarkt heavily values prime 22-27 & wonderkids)
+	var age_mult := 1.0
+	if age <= 20:
+		age_mult = 1.18 + float(clampi(pot - ovr, 0, 15)) * 0.025
+	elif age <= 23:
+		age_mult = 1.12 + float(clampi(pot - ovr, 0, 12)) * 0.015
+	elif age <= 27:
+		age_mult = 1.00
+	elif age <= 29:
+		age_mult = 0.80
+	elif age <= 31:
+		age_mult = 0.56
+	elif age <= 33:
+		age_mult = 0.34
+	elif age <= 35:
+		age_mult = 0.20
+	else:
+		age_mult = 0.12
+
+	# Position multiplier
+	var pos_mult := 1.0
+	if pos in ["DEL", "ST", "LW", "RW", "CF"]:
+		pos_mult = 1.12
+	elif pos in ["MED", "CAM", "CM", "LM", "RM", "CDM"]:
+		pos_mult = 1.00
+	elif pos in ["DEF", "CB", "LB", "RB"]:
+		pos_mult = 0.88
+	elif pos in ["POR", "GK"]:
+		pos_mult = 0.72
+
+	var val := maxf(0.2, base * age_mult * pos_mult)
+	if val >= 20.0:
+		return snappedf(val, 1.0)
+	elif val >= 5.0:
+		return snappedf(val, 0.5)
+	return snappedf(val, 0.1)
+
+
+static func format_market_value(val_m: float) -> String:
+	if val_m < 1.0:
+		return "€%dK" % int(round(val_m * 1000.0))
+	if val_m >= 20.0:
+		return "€%dM" % int(round(val_m))
+	return "€%.1fM" % val_m
+
+
