@@ -503,6 +503,16 @@ func _build_glb_character(
 			var mat_boots := _make_stylized_mat(final_boot_col, 0.30, false, 0.12)
 			mat_boots.metallic = 0.12
 			mesh_inst.set_surface_override_material(4, mat_boots)
+		# Surface 5: Real mesh hair (zero floating spheres!)
+		if surf_cnt > 5:
+			var mat_hair := StandardMaterial3D.new()
+			mat_hair.albedo_color = HAIR_COLORS[(jersey_number + skin_idx) % HAIR_COLORS.size()]
+			mat_hair.roughness = 0.88
+			mat_hair.metallic = 0.0
+			mat_hair.rim_enabled = false
+			mat_hair.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			mat_hair.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mesh_inst.set_surface_override_material(5, mat_hair)
 
 	# Cache bone indices (supports both Tripo 78-bone & Mixamo 24-bone rigs)
 	if _skel != null:
@@ -555,25 +565,6 @@ func _build_glb_character(
 			_back_name_lbl.position = Vector3(0.0, 1.56, -0.22)
 			_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
 			d_tripo.add_child(_back_name_lbl)
-
-			# Clean low-poly athletic hair cap attached to Head bone so players don't look bald
-			var h_att := BoneAttachment3D.new()
-			h_att.bone_name = "Head"
-			_skel.add_child(h_att)
-			var hair_m := MeshInstance3D.new()
-			var hsph := SphereMesh.new()
-			hsph.radius = 0.095
-			hsph.height = 0.11
-			hsph.radial_segments = 14
-			hsph.rings = 8
-			hair_m.mesh = hsph
-			var hmat := StandardMaterial3D.new()
-			hmat.albedo_color = HAIR_COLORS[(jersey_number + skin_idx) % HAIR_COLORS.size()]
-			hmat.roughness = 0.85
-			hmat.metallic = 0.0
-			hair_m.material_override = hmat
-			hair_m.position = Vector3(0.0, 0.11, -0.015)
-			h_att.add_child(hair_m)
 		else:
 			var spine_att := BoneAttachment3D.new()
 			spine_att.bone_name = "Spine"
