@@ -3064,6 +3064,7 @@ func _commit_foul(offender: Footballer3D, victim: Footballer3D, severe: bool) ->
 			card_msg = " — ¡TARJETA ROJA! %s expulsado." % offender.player_name
 		else:
 			card_msg = " — ¡Tarjeta Amarilla para %s!" % offender.player_name
+		offender.trigger_complain(1.5)
 		_show_referee_card(offender, issued_red)
 
 	_show_commentary("¡FALTA de %s!%s" % [offender.player_name, card_msg])

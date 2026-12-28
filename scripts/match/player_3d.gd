@@ -41,6 +41,7 @@ var _dive_dir: float = 1.0
 var _dive_height_mode: int = 1 # 0 = low collapse, 1 = mid stretch, 2 = high top-corner parry
 var _throw_timer: float = 0.0
 var _corner_timer: float = 0.0
+var _complain_timer: float = 0.0
 var _run_phase: float = 0.0
 var _idle_phase: float = 0.0
 var _celeb_style: int = 0
@@ -312,7 +313,7 @@ func _build_ground_indicators() -> void:
 	shad_mesh.radial_segments = 16
 	_shadow_disc.mesh = shad_mesh
 	var shad_mat := StandardMaterial3D.new()
-	shad_mat.albedo_color = Color(0.01, 0.04, 0.02, 0.48)
+	shad_mat.albedo_color = Color(0.01, 0.04, 0.02, 0.26)
 	shad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shadow_disc.material_override = shad_mat
@@ -425,12 +426,23 @@ func _build_glb_character(
 				tm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 				mesh_inst.set_surface_override_material(0, tm)
 		elif surf_cnt > 0:
-			var orig_m := mesh_inst.mesh.surface_get_material(0)
-			if orig_m is StandardMaterial3D:
-				var skin_m := (orig_m as StandardMaterial3D).duplicate() as StandardMaterial3D
-				skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
-				skin_m.roughness = 0.62
-				mesh_inst.set_surface_override_material(0, skin_m)
+			if _is_tripo_rig:
+				# Clean matte skin tone so old baked Tripo shirt colors never bleed across waist/arms
+				var clean_skin := StandardMaterial3D.new()
+				clean_skin.albedo_color = SKIN_TONES[skin_idx % SKIN_TONES.size()]
+				clean_skin.roughness = 0.68
+				clean_skin.metallic = 0.0
+				clean_skin.rim_enabled = false
+				clean_skin.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				clean_skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mesh_inst.set_surface_override_material(0, clean_skin)
+			else:
+				var orig_m := mesh_inst.mesh.surface_get_material(0)
+				if orig_m is StandardMaterial3D:
+					var skin_m := (orig_m as StandardMaterial3D).duplicate() as StandardMaterial3D
+					skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
+					skin_m.roughness = 0.62
+					mesh_inst.set_surface_override_material(0, skin_m)
 		# Surface 1: Smooth matte woven club jersey (legacy 5-surface GLB)
 		if surf_cnt > 1:
 			var j_col := Color(0.14, 0.78, 0.42) if is_goalkeeper else primary
@@ -1185,6 +1197,10 @@ func trigger_corner_kick() -> void:
 	trigger_kick(true)
 
 
+func trigger_complain(duration := 1.4) -> void:
+	_complain_timer = maxf(_complain_timer, duration)
+
+
 func is_diving() -> bool:
 	return _dive_timer > 0.0
 
@@ -1276,6 +1292,12 @@ func _set_clean_glb_pose(anim_name: String, t_pos := 0.0) -> void:
 		_anim_player.seek(t_pos, true)
 
 
+func _lock_tripo_root() -> void:
+	if _skel != null and _b_hips >= 0:
+		var rest_p := _skel.get_bone_rest(_b_hips).origin
+		_skel.set_bone_pose_position(_b_hips, rest_p)
+
+
 func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, conceded: bool) -> void:
 	if _is_tripo_rig:
 		_body_pivot.position.x = lerpf(_body_pivot.position.x, 0.0, minf(1.0, delta * 14.0))
@@ -1287,13 +1309,17 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 				_anim_player.advance(delta * 1.1)
 			_body_pivot.position.y = absf(sin(_run_phase)) * 0.36
 			_body_pivot.rotation = Vector3.ZERO
+			_lock_tripo_root()
 			return
-		if conceded:
+		if conceded or _complain_timer > 0.0:
+			if _complain_timer > 0.0:
+				_complain_timer = maxf(0.0, _complain_timer - delta)
 			_play_glb_anim("complain_02", 0.14)
 			if _anim_player != null:
 				_anim_player.advance(delta * 1.0)
 			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 10.0))
 			_body_pivot.rotation = Vector3.ZERO
+			_lock_tripo_root()
 			return
 		if _dive_timer > 0.0:
 			_dive_timer = maxf(0.0, _dive_timer - delta)
@@ -1304,14 +1330,16 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 				_anim_player.advance(delta * 1.25)
 			_body_pivot.position.y = arc * (0.25 if _dive_height_mode == 0 else 0.72)
 			_body_pivot.rotation.z = _dive_dir * arc * 1.05
+			_lock_tripo_root()
 			return
 		if _kick_timer > 0.0:
 			_kick_timer = maxf(0.0, _kick_timer - delta)
-			_play_glb_anim("football_pass", 0.08)
+			_play_glb_anim("football_pass", 0.06)
 			if _anim_player != null:
-				_anim_player.advance(delta * 1.35)
+				_anim_player.advance(delta * (1.55 if _kick_is_shot else 1.35))
 			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
-			_body_pivot.rotation = Vector3(0.06, 0.0, 0.0)
+			_body_pivot.rotation = Vector3(0.09 if _kick_is_shot else 0.06, 0.0, 0.0)
+			_lock_tripo_root()
 			return
 		if _tackle_timer > 0.0:
 			_tackle_timer = maxf(0.0, _tackle_timer - delta)
@@ -1320,24 +1348,27 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 			_body_pivot.position.y = -0.32 * t_arc
 			_body_pivot.rotation.x = -0.95 * t_arc
 			_body_pivot.rotation.z = 0.0
+			_lock_tripo_root()
 			return
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 14.0))
+		var stam_cad := lerpf(0.76, 1.0, clampf(stamina / 0.40, 0.0, 1.0))
 		if horiz_speed > 5.4:
-			_play_glb_anim("run", 0.14)
+			_play_glb_anim("run", 0.20)
 			if _anim_player != null:
-				_anim_player.advance(delta * clampf(horiz_speed / 7.5, 0.85, 1.85))
+				_anim_player.advance(delta * clampf(horiz_speed / 7.5, 0.85, 1.85) * stam_cad)
 			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.08, minf(1.0, delta * 10.0))
 		elif horiz_speed > 0.45:
-			_play_glb_anim("walk", 0.14)
+			_play_glb_anim("walk", 0.20)
 			if _anim_player != null:
-				_anim_player.advance(delta * clampf(horiz_speed / 3.2, 0.8, 1.75))
+				_anim_player.advance(delta * clampf(horiz_speed / 3.2, 0.8, 1.75) * stam_cad)
 			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.03, minf(1.0, delta * 10.0))
 		else:
-			_play_glb_anim("idle", 0.18)
+			_play_glb_anim("football_catch" if (is_goalkeeper and has_ball) else "idle", 0.22)
 			if _anim_player != null:
 				_anim_player.advance(delta * 0.9)
 			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 10.0))
+		_lock_tripo_root()
 		return
 
 	# 1. Clean Athletic Goal Celebrations (zero bone distortion)

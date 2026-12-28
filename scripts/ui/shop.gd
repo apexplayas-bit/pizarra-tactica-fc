@@ -2,6 +2,7 @@ extends Control
 ## Playmaker FC Tienda (Shop) — Buy & equip 3D Balls, Boots, Stadiums, and Special Kits.
 
 const ShopDataScript := preload("res://scripts/data/shop_data.gd")
+const TouchScrollScript := preload("res://scripts/ui/touch_scroll.gd")
 
 var _cat := "balones" # balones, botas, estadios, kits
 var _status := ""
@@ -17,6 +18,7 @@ func _ready() -> void:
 func _rebuild_ui() -> void:
 	for ch in get_children():
 		ch.queue_free()
+	add_child(TouchScrollScript.new())
 
 	var st := ShopDataScript.load_state()
 	var coins := int(st.get("coins", 0))

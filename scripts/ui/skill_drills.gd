@@ -4,6 +4,9 @@ extends Control
 func _ready() -> void:
 	theme = UiTheme.theme_main
 	AudioManager.set_menu_music()
+	var _ts_sd := load("res://scripts/ui/touch_scroll.gd")
+	if _ts_sd != null:
+		add_child(_ts_sd.new())
 	_build_ui()
 
 

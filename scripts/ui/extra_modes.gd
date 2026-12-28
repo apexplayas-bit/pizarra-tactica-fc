@@ -103,6 +103,9 @@ func _check_tournament_return() -> void:
 func _rebuild() -> void:
 	for ch in get_children():
 		ch.queue_free()
+	var _ts_sc := load("res://scripts/ui/touch_scroll.gd")
+	if _ts_sc != null:
+		add_child(_ts_sc.new())
 
 	var bg := ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
