@@ -129,7 +129,7 @@ const TACTICS := {
 	"presion": {"label": "Presión Alta", "atk": 2, "def": 1},
 }
 
-const APP_VERSION := "1.6.8"
+const APP_VERSION := "1.6.9"
 const DEFAULT_UPDATE_REPO := "apexplayas-bit/pizarra-tactica-fc"
 const OTA_DIR := "user://ota"
 const OTA_PCK_PATH := "user://ota/patch.pck"

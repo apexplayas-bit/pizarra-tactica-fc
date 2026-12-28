@@ -3256,8 +3256,9 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 		target_pos.y = 0.0
 		speed = p.get_effective_sprint_speed() * 0.96
 		p.is_sprinting = p.position.distance_to(target_pos) > 3.0
-		if ball.owner_player != null and ball.owner_player.team_id != p.team_id and p.position.distance_to(ball.position) < 2.05:
-			if randf() < delta * 2.8:
+		if ball.owner_player != null and ball.owner_player.team_id != p.team_id and p.tackle_cooldown <= 0.0 and p.position.distance_to(ball.position) < 1.95:
+			var front_ok_2 := (ball.owner_player.position.x - p.position.x) * attack_dir > -0.25
+			if front_ok_2 and randf() < delta * 0.95:
 				_attempt_tackle(p, false)
 	elif ball.owner_player == p:
 		var opp_goal := Vector3(attack_dir * PITCH_HALF_X, 0.0, 0.0)
@@ -3330,18 +3331,23 @@ func _step_ai_player(p: Footballer3D, delta: float, press_pair: Array[Footballer
 				return
 	elif not my_team_has_ball:
 		if not press_pair.is_empty() and press_pair[0] == p:
-			# Aggressive 1st presser: close straight down on loose ball or idle ball carrier
+			var own_goal_1 := Vector3(-attack_dir * PITCH_HALF_X, 0.0, 0.0)
 			if ball.owner_player == null:
 				target_pos = ball.position + Vector3(ball.velocity.x, 0.0, ball.velocity.z) * 0.25
 			else:
-				target_pos = ball.position
+				# Position goal-side between ball carrier and own goal (contain/jockey before lunging!)
+				var d_carrier := p.position.distance_to(ball.position)
+				target_pos = ball.position.lerp(own_goal_1, 0.14 if d_carrier > 3.2 else 0.04)
 			target_pos.y = 0.0
-			speed = p.get_effective_sprint_speed() * 0.94 * ai_spd_mult
-			p.is_sprinting = p.position.distance_to(target_pos) > 3.2
-			if ball.owner_player != null and ball.owner_player.team_id != p.team_id and p.position.distance_to(ball.position) < 2.45:
-				var tackle_rate := float(diff_params.get("ai_tackle", 0.95)) if p.team_id == 1 else 0.95
-				if randf() < delta * 4.5 * tackle_rate:
-					_attempt_tackle(p, randf() < 0.18)
+			speed = p.get_effective_sprint_speed() * (0.94 if p.position.distance_to(target_pos) > 4.0 else 0.84) * ai_spd_mult
+			p.is_sprinting = p.position.distance_to(target_pos) > 4.2
+			if ball.owner_player != null and ball.owner_player.team_id != p.team_id and p.tackle_cooldown <= 0.0 and p.position.distance_to(ball.position) < 2.05:
+				var tackle_rate := float(diff_params.get("ai_tackle", 0.90)) if p.team_id == 1 else 0.90
+				var in_front := (ball.owner_player.position.x - p.position.x) * attack_dir > -0.30
+				var outside_own_box := absf(p.position.x - own_goal_1.x) > 19.0
+				if in_front and randf() < delta * 1.35 * tackle_rate:
+					var allow_slide := outside_own_box and p.position.distance_to(ball.position) > 1.35 and randf() < 0.025
+					_attempt_tackle(p, allow_slide)
 		elif press_pair.size() > 1 and press_pair[1] == p:
 			var own_goal := Vector3(-attack_dir * PITCH_HALF_X, 0.0, 0.0)
 			target_pos = ball.position.lerp(own_goal, 0.14)
