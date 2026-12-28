@@ -396,7 +396,7 @@ func _build_glb_character(
 		_is_tripo_rig = true
 
 	var rig_inst := chosen_sc.instantiate() as Node3D
-	rig_inst.scale = Vector3(1.12, 1.12, 1.12) if _is_tripo_rig else Vector3(1.16, 1.16, 1.16)
+	rig_inst.scale = Vector3(1.22, 1.18, 1.24) if _is_tripo_rig else Vector3(1.16, 1.16, 1.16)
 	_body_pivot.add_child(rig_inst)
 
 	_skel = rig_inst.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -1277,6 +1277,69 @@ func _set_clean_glb_pose(anim_name: String, t_pos := 0.0) -> void:
 
 
 func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, conceded: bool) -> void:
+	if _is_tripo_rig:
+		_body_pivot.position.x = lerpf(_body_pivot.position.x, 0.0, minf(1.0, delta * 14.0))
+		_body_pivot.position.z = lerpf(_body_pivot.position.z, 0.0, minf(1.0, delta * 14.0))
+		if celebrating:
+			_run_phase += delta * 9.5
+			_play_glb_anim("run", 0.12)
+			if _anim_player != null:
+				_anim_player.advance(delta * 1.1)
+			_body_pivot.position.y = absf(sin(_run_phase)) * 0.36
+			_body_pivot.rotation = Vector3.ZERO
+			return
+		if conceded:
+			_play_glb_anim("complain_02", 0.14)
+			if _anim_player != null:
+				_anim_player.advance(delta * 1.0)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 10.0))
+			_body_pivot.rotation = Vector3.ZERO
+			return
+		if _dive_timer > 0.0:
+			_dive_timer = maxf(0.0, _dive_timer - delta)
+			var norm_t := 1.0 - (_dive_timer / 0.80)
+			var arc := sin(minf(1.0, norm_t * 1.2) * PI)
+			_play_glb_anim("football_save", 0.08)
+			if _anim_player != null:
+				_anim_player.advance(delta * 1.25)
+			_body_pivot.position.y = arc * (0.25 if _dive_height_mode == 0 else 0.72)
+			_body_pivot.rotation.z = _dive_dir * arc * 1.05
+			return
+		if _kick_timer > 0.0:
+			_kick_timer = maxf(0.0, _kick_timer - delta)
+			_play_glb_anim("football_pass", 0.08)
+			if _anim_player != null:
+				_anim_player.advance(delta * 1.35)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 12.0))
+			_body_pivot.rotation = Vector3(0.06, 0.0, 0.0)
+			return
+		if _tackle_timer > 0.0:
+			_tackle_timer = maxf(0.0, _tackle_timer - delta)
+			_play_glb_anim("run", 0.08)
+			var t_arc := sin((1.0 - _tackle_timer / 0.44) * PI)
+			_body_pivot.position.y = -0.32 * t_arc
+			_body_pivot.rotation.x = -0.95 * t_arc
+			_body_pivot.rotation.z = 0.0
+			return
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 14.0))
+		if horiz_speed > 5.4:
+			_play_glb_anim("run", 0.14)
+			if _anim_player != null:
+				_anim_player.advance(delta * clampf(horiz_speed / 7.5, 0.85, 1.85))
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.08, minf(1.0, delta * 10.0))
+		elif horiz_speed > 0.45:
+			_play_glb_anim("walk", 0.14)
+			if _anim_player != null:
+				_anim_player.advance(delta * clampf(horiz_speed / 3.2, 0.8, 1.75))
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.03, minf(1.0, delta * 10.0))
+		else:
+			_play_glb_anim("idle", 0.18)
+			if _anim_player != null:
+				_anim_player.advance(delta * 0.9)
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, minf(1.0, delta * 10.0))
+		return
+
 	# 1. Clean Athletic Goal Celebrations (zero bone distortion)
 	if celebrating:
 		_run_phase += delta * 9.5
