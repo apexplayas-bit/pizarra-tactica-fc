@@ -182,8 +182,23 @@ func kick(impulse: Vector3, kicker: Footballer3D, lock_time := 0.22, is_shot := 
 	last_kick_was_lofted = (impulse.y >= 5.0)
 	last_kicker = kicker
 	pickup_lock_timer = lock_time
-	if _trail_mat != null:
-		_trail_mat.albedo_color = Color(0.18, 0.88, 1.0, 0.60) if is_finesse else Color(0.98, 0.78, 0.18, 0.58)
+	var spd := impulse.length()
+	var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
+	if _trail_mat != null and _trail_particles != null:
+		if is_finesse:
+			_trail_mat.albedo_color = Color(0.16, 0.90, 1.0, 0.68)
+			_trail_particles.lifetime = 0.30
+		elif is_shot and spd >= 27.5:
+			_trail_mat.albedo_color = Color(1.0, 0.36, 0.10, 0.78)
+			_trail_particles.lifetime = 0.36
+		elif is_shot:
+			_trail_mat.albedo_color = Color(0.98, 0.78, 0.18, 0.62)
+			_trail_particles.lifetime = 0.28
+		else:
+			_trail_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.30)
+			_trail_particles.lifetime = 0.18
+	if gfx_q != "bajo" and spd >= 15.0 and position.y <= RADIUS + 0.45:
+		_spawn_kick_turf_burst(position, impulse, gfx_q)
 	if kicker != null:
 		last_touch_team = kicker.team_id
 		last_touch_name = kicker.player_name
@@ -191,6 +206,45 @@ func kick(impulse: Vector3, kicker: Footballer3D, lock_time := 0.22, is_shot := 
 		if kick_h.length_squared() > 0.25:
 			kicker.snap_facing(kick_h)
 		kicker.trigger_kick(is_shot)
+
+
+func _spawn_kick_turf_burst(origin: Vector3, impulse: Vector3, gfx_q: String) -> void:
+	var p_root := get_parent()
+	if p_root == null:
+		return
+	var burst := CPUParticles3D.new()
+	burst.one_shot = true
+	burst.explosiveness = 0.92
+	burst.amount = 10 if gfx_q == "medio" else 18
+	burst.lifetime = 0.42
+	burst.position = Vector3(origin.x, 0.08, origin.z)
+	var dir := Vector3(impulse.x, 0.0, impulse.z).normalized()
+	burst.direction = Vector3(dir.x * 0.55, 0.85, dir.z * 0.55).normalized()
+	burst.spread = 42.0
+	burst.initial_velocity_min = 2.4
+	burst.initial_velocity_max = 5.4
+	burst.gravity = Vector3(0.0, -14.0, 0.0)
+	var blade := BoxMesh.new()
+	blade.size = Vector3(0.08, 0.04, 0.14)
+	var bmat := StandardMaterial3D.new()
+	if is_snow_pitch:
+		bmat.albedo_color = Color(0.94, 0.97, 1.0, 0.9)
+	elif is_wet_pitch:
+		bmat.albedo_color = Color(0.28, 0.42, 0.22, 0.85)
+	else:
+		bmat.albedo_color = Color(0.22, 0.62, 0.24, 0.88)
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.roughness = 0.85
+	blade.material = bmat
+	burst.mesh = blade
+	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p_root.add_child(burst)
+	burst.emitting = true
+	var t := p_root.get_tree().create_timer(0.65)
+	t.timeout.connect(func() -> void:
+		if is_instance_valid(burst):
+			burst.queue_free()
+	)
 
 
 func absorb_touch(target_vel: Vector3, cushion := 0.48) -> void:

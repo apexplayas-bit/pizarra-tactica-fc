@@ -232,6 +232,19 @@ var _card_banner: PanelContainer
 var _card_banner_lbl: Label
 var _card_banner_timer := 0.0
 var _hitstop_timer := 0.0
+var _world_env: Environment = null
+var _cam_attrs: CameraAttributesPractical = null
+var _crowd_flags: Array[MeshInstance3D] = []
+var _ball_boys: Array[Node3D] = []
+var _lod_accum := 0.0
+var _tv_lower_third: PanelContainer = null
+var _tv_lt_title: Label = null
+var _tv_lt_sub: Label = null
+var _tv_lt_accent: ColorRect = null
+var _tv_lt_timer := 0.0
+var _match_highlights: Array[Dictionary] = []
+var _trophy_stage: Node3D = null
+var _walkout_timer := 0.0
 
 
 func _make_match_crest(club: Dictionary, px_size: int) -> Control:
@@ -274,6 +287,8 @@ func _ready() -> void:
 	var _ac := GameData.get_club(_a_id)
 	_is_derby_match = CareerExtrasScript.is_derby(str(_hc.get("name", "")), str(_ac.get("name", "")))
 	home_tactics = ExtraLeaguesScript.get_club_tactics(_h_id, int(_hc.get("ovr", 76)))
+	if mode == "career" and GameData.user_settings.has("career_tactic_style"):
+		home_tactics["style"] = str(GameData.user_settings.get("career_tactic_style", "balanced"))
 	away_tactics = ExtraLeaguesScript.get_club_tactics(_a_id, int(_ac.get("ovr", 76)))
 	if not Input.joy_connection_changed.is_connected(_sync_touch_visibility_for_gamepad):
 		Input.joy_connection_changed.connect(_sync_touch_visibility_for_gamepad)
@@ -339,6 +354,7 @@ func _ready() -> void:
 func _build_environment_and_lights() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
+	_world_env = env
 	var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.06
@@ -351,49 +367,65 @@ func _build_environment_and_lights() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = (gfx_q != "bajo")
-	sun.shadow_bias = 0.05
-	sun.shadow_normal_bias = 1.2
-	if UiTheme.is_touch or gfx_q == "medio":
+	sun.shadow_bias = 0.045
+	sun.shadow_normal_bias = 1.1
+	if gfx_q == "alto" and not UiTheme.is_touch:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 120.0
+	elif gfx_q == "alto":
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		sun.directional_shadow_max_distance = 62.0
+		sun.directional_shadow_max_distance = 86.0
 	else:
-		sun.directional_shadow_max_distance = 130.0
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 58.0
 
 	match weather:
 		"noche":
 			sky_mat.sky_top_color = Color(0.02, 0.04, 0.11)
-			sky_mat.sky_horizon_color = Color(0.08, 0.14, 0.28)
+			sky_mat.sky_horizon_color = Color(0.08, 0.15, 0.30)
 			sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.07)
 			sky_mat.ground_horizon_color = Color(0.05, 0.09, 0.18)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.38, 0.48, 0.72)
+			env.ambient_light_color = Color(0.40, 0.50, 0.74)
 			env.ambient_light_energy = 0.48
 			env.fog_enabled = (gfx_q != "bajo")
-			env.fog_light_color = Color(0.08, 0.14, 0.26)
-			env.fog_density = 0.0040
+			env.fog_light_color = Color(0.08, 0.14, 0.28)
+			env.fog_density = 0.0038
+			env.adjustment_contrast = 1.13
+			env.adjustment_saturation = 1.12
+			env.tonemap_exposure = 1.08
 			sun.light_color = Color(0.92, 0.96, 1.0)
-			sun.light_energy = 1.02
+			sun.light_energy = 1.04
 			sun.rotation_degrees = Vector3(-56, 32, 0)
 		"atardecer":
 			sky_mat.sky_top_color = Color(0.20, 0.26, 0.52)
-			sky_mat.sky_horizon_color = Color(0.96, 0.56, 0.28)
+			sky_mat.sky_horizon_color = Color(0.96, 0.54, 0.26)
 			sky_mat.ground_bottom_color = Color(0.18, 0.14, 0.12)
 			sky_mat.ground_horizon_color = Color(0.75, 0.44, 0.28)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.94, 0.72, 0.56)
-			env.ambient_light_energy = 0.44
-			sun.light_color = Color(1.0, 0.76, 0.48)
-			sun.light_energy = 1.12
+			env.ambient_light_color = Color(0.96, 0.72, 0.54)
+			env.ambient_light_energy = 0.45
+			env.adjustment_contrast = 1.11
+			env.adjustment_saturation = 1.18
+			env.tonemap_exposure = 1.07
+			sun.light_color = Color(1.0, 0.74, 0.46)
+			sun.light_energy = 1.14
 			sun.rotation_degrees = Vector3(-24, 52, 0)
 		"lluvia":
-			sky_mat.sky_top_color = Color(0.20, 0.26, 0.34)
-			sky_mat.sky_horizon_color = Color(0.40, 0.48, 0.56)
+			sky_mat.sky_top_color = Color(0.18, 0.24, 0.33)
+			sky_mat.sky_horizon_color = Color(0.38, 0.47, 0.56)
 			sky_mat.ground_bottom_color = Color(0.10, 0.14, 0.18)
-			sky_mat.ground_horizon_color = Color(0.28, 0.34, 0.42)
+			sky_mat.ground_horizon_color = Color(0.26, 0.33, 0.42)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.56, 0.64, 0.74)
+			env.ambient_light_color = Color(0.54, 0.64, 0.76)
 			env.ambient_light_energy = 0.48
-			sun.light_color = Color(0.86, 0.92, 1.0)
+			env.fog_enabled = (gfx_q != "bajo")
+			env.fog_light_color = Color(0.34, 0.42, 0.50)
+			env.fog_density = 0.0046
+			env.adjustment_contrast = 1.09
+			env.adjustment_saturation = 0.96
+			env.tonemap_exposure = 1.02
+			sun.light_color = Color(0.84, 0.91, 1.0)
 			sun.light_energy = 0.80
 			sun.rotation_degrees = Vector3(-52, 28, 0)
 			_spawn_rain_particles()
@@ -408,6 +440,8 @@ func _build_environment_and_lights() -> void:
 			env.fog_enabled = true
 			env.fog_light_color = Color(0.76, 0.82, 0.86)
 			env.fog_density = 0.011
+			env.adjustment_contrast = 1.03
+			env.adjustment_saturation = 0.94
 			sun.light_color = Color(0.92, 0.95, 0.98)
 			sun.light_energy = 0.76
 			sun.rotation_degrees = Vector3(-44, 30, 0)
@@ -419,32 +453,38 @@ func _build_environment_and_lights() -> void:
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env.ambient_light_color = Color(0.82, 0.88, 0.96)
 			env.ambient_light_energy = 0.54
+			env.adjustment_contrast = 1.05
+			env.adjustment_saturation = 1.02
 			sun.light_color = Color(0.94, 0.97, 1.0)
 			sun.light_energy = 0.92
 			sun.rotation_degrees = Vector3(-46, 34, 0)
 			_spawn_snow_particles()
 		_: # soleado
-			sky_mat.sky_top_color = Color(0.14, 0.45, 0.88)
-			sky_mat.sky_horizon_color = Color(0.62, 0.82, 0.97)
+			sky_mat.sky_top_color = Color(0.13, 0.44, 0.88)
+			sky_mat.sky_horizon_color = Color(0.62, 0.83, 0.98)
 			sky_mat.ground_bottom_color = Color(0.12, 0.25, 0.15)
 			sky_mat.ground_horizon_color = Color(0.42, 0.62, 0.72)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env.ambient_light_color = Color(0.74, 0.84, 0.96)
 			env.ambient_light_energy = 0.36
+			env.adjustment_contrast = 1.08
+			env.adjustment_saturation = 1.15
 			sun.light_color = Color(1.0, 0.97, 0.90)
-			sun.light_energy = 0.88
+			sun.light_energy = 0.90
 			sun.rotation_degrees = Vector3(-48, 36, 0)
 
-	# Broadcast color grading (crisp TV contrast & vibrant turf without blowing highlights)
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.12
+	# Stadium floodlight bloom/glow on Medium & High quality
+	env.glow_enabled = (gfx_q != "bajo")
+	if env.glow_enabled:
+		env.glow_intensity = 0.58 if weather == "noche" else (0.44 if weather == "atardecer" else 0.26)
+		env.glow_bloom = 0.24 if weather == "noche" else 0.10
+		env.glow_hdr_threshold = 1.05
 
 	# Opposite-angle shadowless fill light so players' shaded sides keep 3D muscle & kit contour
 	var fill_light := DirectionalLight3D.new()
 	fill_light.shadow_enabled = false
 	fill_light.light_color = Color(0.76, 0.86, 1.0) if weather != "atardecer" else Color(0.95, 0.78, 0.68)
-	fill_light.light_energy = 0.22 if weather == "soleado" else (0.26 if weather != "noche" else 0.34)
+	fill_light.light_energy = 0.22 if weather == "soleado" else (0.26 if weather != "noche" else 0.36)
 	fill_light.rotation_degrees = Vector3(-34, -142, 0)
 
 	sky.sky_material = sky_mat
@@ -456,8 +496,9 @@ func _build_environment_and_lights() -> void:
 
 
 func _spawn_rain_particles() -> void:
+	var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
 	var rain := CPUParticles3D.new()
-	rain.amount = 180
+	rain.amount = 80 if gfx_q == "bajo" else (180 if gfx_q == "medio" else 280)
 	rain.lifetime = 0.85
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	rain.emission_box_extents = Vector3(48.0, 1.0, 30.0)
@@ -468,7 +509,7 @@ func _spawn_rain_particles() -> void:
 	rain.initial_velocity_max = 31.0
 	rain.gravity = Vector3(0, -10, 0)
 	var drop := BoxMesh.new()
-	drop.size = Vector3(0.05, 1.2, 0.05)
+	drop.size = Vector3(0.045, 1.25, 0.045)
 	var dmat := StandardMaterial3D.new()
 	dmat.albedo_color = Color(0.78, 0.88, 1.0, 0.52)
 	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -479,8 +520,9 @@ func _spawn_rain_particles() -> void:
 
 
 func _spawn_snow_particles() -> void:
+	var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
 	var snow := CPUParticles3D.new()
-	snow.amount = 160
+	snow.amount = 75 if gfx_q == "bajo" else (160 if gfx_q == "medio" else 240)
 	snow.lifetime = 3.2
 	snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	snow.emission_box_extents = Vector3(48.0, 1.0, 30.0)
@@ -508,6 +550,7 @@ func _build_stadium() -> void:
 	var stadium := Node3D.new()
 	stadium.name = "Stadium"
 	add_child(stadium)
+	var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
 
 	# Outer stadium track / synthetic technical apron (modern European / South American bowl look)
 	var surround := MeshInstance3D.new()
@@ -534,7 +577,7 @@ func _build_stadium() -> void:
 	verge.position = Vector3(0, -0.02, 0)
 	stadium.add_child(verge)
 
-	# Main Pitch Plane with realistic grass normal relief
+	# Main Pitch Plane with mowed grass stripes & realistic grass normal relief
 	var pitch := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(PITCH_HALF_X * 2.0 + 6.0, PITCH_HALF_Z * 2.0 + 4.0)
@@ -544,38 +587,72 @@ func _build_stadium() -> void:
 		pmat.albedo_texture = load("res://assets/textures/pitch_turf.png")
 	else:
 		pmat.albedo_color = Color(0.16, 0.50, 0.22)
-	if ResourceLoader.exists("res://assets/textures/pitch_normal.png"):
+	if gfx_q != "bajo" and ResourceLoader.exists("res://assets/textures/pitch_normal.png"):
 		pmat.normal_enabled = true
 		pmat.normal_texture = load("res://assets/textures/pitch_normal.png")
-		pmat.normal_scale = 0.52
+		pmat.normal_scale = 0.62 if gfx_q == "alto" else 0.48
 	if weather == "nieve":
 		pmat.albedo_color = Color(0.84, 0.90, 0.96)
 	elif weather == "lluvia":
-		pmat.albedo_color = Color(0.80, 0.88, 0.94)
-	pmat.roughness = 0.24 if weather == "lluvia" else (0.76 if weather == "nieve" else 0.80)
-	pmat.metallic_specular = 0.65 if weather == "lluvia" else 0.30
+		pmat.albedo_color = Color(0.76, 0.85, 0.92)
+	pmat.roughness = 0.20 if weather == "lluvia" else (0.76 if weather == "nieve" else 0.78)
+	pmat.metallic_specular = 0.72 if weather == "lluvia" else 0.30
 	pitch.material_override = pmat
 	pitch.position = Vector3(0, 0.0, 0)
 	stadium.add_child(pitch)
 
-	# Visible Rain Puddles on pitch when raining
-	if weather == "lluvia":
+	# Subtle turf wear patches (goalmouths, center circle, penalty spots) & wet mud in rain
+	if weather != "nieve":
+		var wear_mat := StandardMaterial3D.new()
+		wear_mat.albedo_color = Color(0.24, 0.18, 0.10, 0.36) if weather == "lluvia" else Color(0.32, 0.28, 0.16, 0.18)
+		wear_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wear_mat.roughness = 0.38 if weather == "lluvia" else 0.92
+		var wear_spots := [
+			[Vector3(-PITCH_HALF_X + 2.4, 0.011, 0.0), Vector3(1.6, 1.0, 2.8)],
+			[Vector3(PITCH_HALF_X - 2.4, 0.011, 0.0), Vector3(1.6, 1.0, 2.8)],
+			[Vector3(0.0, 0.011, 0.0), Vector3(1.8, 1.0, 1.8)],
+			[Vector3(-PITCH_HALF_X + 10.5, 0.011, 0.0), Vector3(1.1, 1.0, 1.1)],
+			[Vector3(PITCH_HALF_X - 10.5, 0.011, 0.0), Vector3(1.1, 1.0, 1.1)],
+		]
+		for ws in wear_spots:
+			var wm := MeshInstance3D.new()
+			var wcm := CylinderMesh.new()
+			wcm.top_radius = 1.6
+			wcm.bottom_radius = 1.6
+			wcm.height = 0.008
+			wcm.radial_segments = 14
+			wm.mesh = wcm
+			wm.material_override = wear_mat
+			wm.position = ws[0]
+			wm.scale = ws[1]
+			wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			stadium.add_child(wm)
+
+	# Reflective Rain Puddles on pitch when raining
+	if weather == "lluvia" and gfx_q != "bajo":
 		var puddle_mat := StandardMaterial3D.new()
-		puddle_mat.albedo_color = Color(0.32, 0.48, 0.62, 0.34)
+		puddle_mat.albedo_color = Color(0.34, 0.52, 0.68, 0.38)
 		puddle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		puddle_mat.roughness = 0.08
-		puddle_mat.metallic = 0.28
-		for pp in [Vector3(-18, 0.015, -10), Vector3(14, 0.015, 9), Vector3(-6, 0.015, 14), Vector3(24, 0.015, -12), Vector3(-28, 0.015, 6)]:
+		puddle_mat.roughness = 0.04
+		puddle_mat.metallic = 0.42
+		puddle_mat.metallic_specular = 0.95
+		var puddle_list := [
+			Vector3(-18, 0.015, -10), Vector3(14, 0.015, 9), Vector3(-6, 0.015, 14),
+			Vector3(24, 0.015, -12), Vector3(-28, 0.015, 6), Vector3(6, 0.015, -15),
+			Vector3(-34, 0.015, -4), Vector3(33, 0.015, 5),
+		]
+		for i_p in range(puddle_list.size()):
 			var pud := MeshInstance3D.new()
 			var pcm := CylinderMesh.new()
-			pcm.top_radius = 2.6
-			pcm.bottom_radius = 2.6
+			pcm.top_radius = 2.2 + fmod(float(i_p) * 0.45, 1.1)
+			pcm.bottom_radius = pcm.top_radius
 			pcm.height = 0.01
 			pcm.radial_segments = 16
 			pud.mesh = pcm
 			pud.material_override = puddle_mat
-			pud.position = pp
-			pud.scale = Vector3(1.3, 1.0, 0.85)
+			pud.position = puddle_list[i_p]
+			pud.scale = Vector3(1.35, 1.0, 0.78 + fmod(float(i_p) * 0.13, 0.35))
+			pud.rotation_degrees.y = float(i_p) * 31.0
 			pud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			stadium.add_child(pud)
 
@@ -930,6 +1007,50 @@ func _build_dugouts_with_staff(parent: Node3D) -> void:
 		chr.position = Vector3(coach_x, 1.81, dz + 0.83)
 		parent.add_child(chr)
 
+	# Animated Ball Boys around perimeter with neon bibs & spare footballs
+	_ball_boys.clear()
+	var bib_mat := StandardMaterial3D.new()
+	bib_mat.albedo_color = Color(0.84, 0.98, 0.14)
+	bib_mat.roughness = 0.65
+	var spare_ball_mat := StandardMaterial3D.new()
+	spare_ball_mat.albedo_color = Color(0.96, 0.97, 0.99)
+	spare_ball_mat.roughness = 0.35
+	var bb_spots := [
+		Vector3(-PITCH_HALF_X - 3.4, 0.0, -11.0),
+		Vector3(PITCH_HALF_X + 3.4, 0.0, 11.0),
+		Vector3(-22.0, 0.0, PITCH_HALF_Z + 2.8),
+		Vector3(22.0, 0.0, -(PITCH_HALF_Z + 2.6)),
+	]
+	for bpos in bb_spots:
+		var bb := Node3D.new()
+		bb.position = bpos
+		var b_body := MeshInstance3D.new()
+		var b_cap := CapsuleMesh.new()
+		b_cap.radius = 0.17
+		b_cap.height = 0.68
+		b_body.mesh = b_cap
+		b_body.material_override = bib_mat
+		b_body.position = Vector3(0.0, 0.68, 0.0)
+		bb.add_child(b_body)
+		var b_hd := MeshInstance3D.new()
+		var b_sph := SphereMesh.new()
+		b_sph.radius = 0.13
+		b_sph.height = 0.26
+		b_hd.mesh = b_sph
+		b_hd.material_override = skin_mat
+		b_hd.position = Vector3(0.0, 1.16, 0.0)
+		bb.add_child(b_hd)
+		var spare := MeshInstance3D.new()
+		var sb_m := SphereMesh.new()
+		sb_m.radius = 0.22
+		sb_m.height = 0.44
+		spare.mesh = sb_m
+		spare.material_override = spare_ball_mat
+		spare.position = Vector3(0.36, 0.22, 0.12)
+		bb.add_child(spare)
+		parent.add_child(bb)
+		_ball_boys.append(bb)
+
 
 func _build_perimeter_boards(parent: Node3D) -> void:
 	var bezel_mat := StandardMaterial3D.new()
@@ -1001,13 +1122,14 @@ func _build_stands_and_crowd(parent: Node3D) -> void:
 	fascia_mat.albedo_color = Color(0.07, 0.11, 0.19)
 	fascia_mat.roughness = 0.65
 
-	var roof_mat := StandardMaterial3D.new()
-	roof_mat.albedo_color = Color(0.84, 0.88, 0.94)
-	roof_mat.roughness = 0.45
-
 	var h_col := Color(home_club.get("primary", "#1f6feb"))
 	var h_sec := Color(home_club.get("secondary", "#ffffff"))
 	var a_col := Color(away_club.get("primary", "#d41a28"))
+
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.84, 0.88, 0.94).lerp(h_col, 0.14)
+	roof_mat.roughness = 0.42
+	roof_mat.metallic = 0.14
 
 	# Glowing club-color LED ribbon fascia (modern UEFA/EA FC stadium tier divider)
 	var led_mat := StandardMaterial3D.new()
@@ -1209,6 +1331,14 @@ func _build_stands_and_crowd(parent: Node3D) -> void:
 		corner_pivot.add_child(match_lbl)
 		_jumbo_score_labels.append(match_lbl)
 
+	var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
+	var step_stride := 2 if gfx_q == "bajo" else 1
+	var kept_pos: Array[Vector3] = []
+	var kept_col: Array[Color] = []
+	for i in range(0, crowd_positions.size(), step_stride):
+		kept_pos.append(crowd_positions[i])
+		kept_col.append(crowd_colors[i])
+
 	_crowd_mm = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1219,16 +1349,16 @@ func _build_stands_and_crowd(parent: Node3D) -> void:
 	spec_mesh.radial_segments = 6
 	spec_mesh.rings = 3
 	mm.mesh = spec_mesh
-	mm.instance_count = crowd_positions.size()
+	mm.instance_count = kept_pos.size()
 
 	_crowd_base_transforms.clear()
-	_crowd_phases.resize(crowd_positions.size())
-	for i in range(crowd_positions.size()):
-		var t := Transform3D(Basis.IDENTITY, crowd_positions[i])
+	_crowd_phases.resize(kept_pos.size())
+	for i in range(kept_pos.size()):
+		var t := Transform3D(Basis.IDENTITY, kept_pos[i])
 		_crowd_base_transforms.append(t)
 		_crowd_phases[i] = rng.randf() * TAU
 		mm.set_instance_transform(i, t)
-		mm.set_instance_color(i, crowd_colors[i])
+		mm.set_instance_color(i, kept_col[i])
 
 	var crowd_mat := StandardMaterial3D.new()
 	crowd_mat.vertex_color_use_as_albedo = true
@@ -1238,8 +1368,66 @@ func _build_stands_and_crowd(parent: Node3D) -> void:
 	_crowd_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(_crowd_mm)
 
+	# Club Tifos & Banner Drapes on North & Side Stands
+	var tifo_h_mat := StandardMaterial3D.new()
+	tifo_h_mat.albedo_color = h_col.lerp(h_sec, 0.16)
+	tifo_h_mat.roughness = 0.72
+	var tifo_a_mat := StandardMaterial3D.new()
+	tifo_a_mat.albedo_color = a_col.lerp(Color.WHITE, 0.12)
+	tifo_a_mat.roughness = 0.72
+	for t_x in [-28.0, 0.0, 28.0]:
+		var tifo := MeshInstance3D.new()
+		var tbm := BoxMesh.new()
+		tbm.size = Vector3(13.5, 1.55, 0.18)
+		tifo.mesh = tbm
+		tifo.material_override = tifo_h_mat if t_x <= 0.0 else tifo_a_mat
+		tifo.position = Vector3(t_x, 2.05, -(PITCH_HALF_Z + 5.65))
+		tifo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(tifo)
+		var t_lbl := Label3D.new()
+		t_lbl.text = str(home_club.get("name", "LOCAL")).to_upper() if t_x <= 0.0 else str(away_club.get("name", "VISITANTE")).to_upper()
+		t_lbl.font_size = 44
+		t_lbl.outline_size = 6
+		t_lbl.modulate = Color(0.98, 0.99, 1.0)
+		t_lbl.pixel_size = 0.014
+		t_lbl.position = Vector3(t_x, 2.08, -(PITCH_HALF_Z + 5.52))
+		parent.add_child(t_lbl)
+
+	# Waving supporter flags in the stands (animated in _animate_stadium_props)
+	_crowd_flags.clear()
+	if gfx_q != "bajo":
+		var flag_count := 10 if gfx_q == "medio" else 18
+		for fi in range(flag_count):
+			var fx := lerpf(-44.0, 44.0, float(fi) / float(maxi(1, flag_count - 1)))
+			var f_home := (fi % 3 != 2)
+			var f_pole := MeshInstance3D.new()
+			var fpm := CylinderMesh.new()
+			fpm.top_radius = 0.03
+			fpm.bottom_radius = 0.04
+			fpm.height = 3.2
+			fpm.radial_segments = 6
+			f_pole.mesh = fpm
+			f_pole.material_override = fascia_mat
+			f_pole.position = Vector3(fx, 4.4 + float(fi % 3) * 1.8, -(PITCH_HALF_Z + 9.0 + float(fi % 3) * 3.1))
+			f_pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(f_pole)
+
+			var flag_cloth := MeshInstance3D.new()
+			var fcm := BoxMesh.new()
+			fcm.size = Vector3(1.55, 0.95, 0.04)
+			flag_cloth.mesh = fcm
+			var fc_mat := StandardMaterial3D.new()
+			fc_mat.albedo_color = h_col.lightened(0.12) if f_home else a_col.lightened(0.12)
+			fc_mat.roughness = 0.55
+			flag_cloth.material_override = fc_mat
+			flag_cloth.position = Vector3(0.78, 1.05, 0.0)
+			flag_cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			f_pole.add_child(flag_cloth)
+			_crowd_flags.append(f_pole)
+
 
 func _build_floodlights(parent: Node3D) -> void:
+	var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
 	var tower_mat := StandardMaterial3D.new()
 	tower_mat.albedo_color = Color(0.66, 0.72, 0.80)
 	tower_mat.metallic = 0.35
@@ -1249,7 +1437,26 @@ func _build_floodlights(parent: Node3D) -> void:
 	bulb_mat.albedo_color = Color(1.0, 0.98, 0.92)
 	bulb_mat.emission_enabled = true
 	bulb_mat.emission = Color(1.0, 0.96, 0.86)
-	bulb_mat.emission_energy_multiplier = 3.4 if weather == "noche" else (1.8 if weather == "atardecer" else 0.75)
+	bulb_mat.emission_energy_multiplier = 3.8 if weather == "noche" else (2.1 if weather == "atardecer" else 0.75)
+
+	var beam_mat: StandardMaterial3D = null
+	var flare_mat: StandardMaterial3D = null
+	if (weather == "noche" or weather == "atardecer") and gfx_q != "bajo":
+		beam_mat = StandardMaterial3D.new()
+		beam_mat.albedo_color = Color(0.86, 0.93, 1.0, 0.065) if weather == "noche" else Color(1.0, 0.86, 0.64, 0.05)
+		beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		beam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+
+		flare_mat = StandardMaterial3D.new()
+		flare_mat.albedo_color = Color(1.0, 0.96, 0.86, 0.36 if weather == "noche" else 0.24)
+		flare_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		flare_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		flare_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flare_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		flare_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -1285,13 +1492,42 @@ func _build_floodlights(parent: Node3D) -> void:
 			head.look_at_from_position(lamp_pos, Vector3(0, 0, 0), Vector3.UP)
 			parent.add_child(head)
 
+			if beam_mat != null:
+				var beam_pivot := Node3D.new()
+				beam_pivot.position = lamp_pos
+				beam_pivot.look_at_from_position(lamp_pos, Vector3(0, 0, 0), Vector3.UP)
+				var beam := MeshInstance3D.new()
+				var b_cone := CylinderMesh.new()
+				b_cone.top_radius = 1.6
+				b_cone.bottom_radius = 12.5
+				b_cone.height = 34.0
+				b_cone.radial_segments = 14
+				b_cone.cap_top = false
+				b_cone.cap_bottom = false
+				beam.mesh = b_cone
+				beam.material_override = beam_mat
+				beam.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				beam.position = Vector3(0.0, 0.0, -17.0)
+				beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				beam_pivot.add_child(beam)
+				parent.add_child(beam_pivot)
+
+				var flare := MeshInstance3D.new()
+				var fq := QuadMesh.new()
+				fq.size = Vector2(11.5, 11.5)
+				flare.mesh = fq
+				flare.material_override = flare_mat
+				flare.position = lamp_pos
+				flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				parent.add_child(flare)
+
 	if weather == "noche":
 		for lx in [-22.0, 22.0]:
 			var omni := OmniLight3D.new()
 			omni.position = Vector3(lx, 20.0, 0.0)
 			omni.light_color = Color(0.95, 0.98, 1.0)
-			omni.light_energy = 1.05
-			omni.omni_range = 52.0
+			omni.light_energy = 1.08
+			omni.omni_range = 54.0
 			parent.add_child(omni)
 
 
@@ -1299,6 +1535,12 @@ func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.fov = 44.0
 	camera.position = Vector3(0, 24.5, 33.5)
+	_cam_attrs = CameraAttributesPractical.new()
+	_cam_attrs.dof_blur_far_enabled = false
+	_cam_attrs.dof_blur_far_distance = 22.0
+	_cam_attrs.dof_blur_far_transition = 14.0
+	_cam_attrs.dof_blur_amount = 0.14
+	camera.attributes = _cam_attrs
 	add_child(camera)
 	camera.look_at(Vector3(0, 0.5, 0), Vector3.UP)
 
@@ -1443,6 +1685,17 @@ func _spawn_teams() -> void:
 		add_child(ap)
 		players.append(ap)
 		away_players.append(ap)
+
+	# Assign captains (highest OVR outfield player per side) & initial rain wetness
+	for team_arr in [home_players, away_players]:
+		var best_cap: Footballer3D = null
+		for p_c in team_arr:
+			if weather == "lluvia":
+				p_c.set_wetness(0.85)
+			if not p_c.is_goalkeeper and (best_cap == null or p_c.ovr > best_cap.ovr):
+				best_cap = p_c
+		if best_cap != null:
+			best_cap.set_captain(true)
 
 	if control_mode == "leyenda":
 		legend_player = home_players[9] # Star striker
@@ -1825,19 +2078,56 @@ func _animate_stadium_props(cheering: bool, delta: float) -> void:
 		if is_instance_valid(fl):
 			fl.rotation.y = sin(_anim_clock * 4.2 + float(i) * 1.5) * 0.24
 
-	# Deformable goal nets spring wave
+	# Waving supporter flags in the stands
+	var flag_speed := 9.2 if cheering else (5.4 if _crowd_excitement > 0.2 else 3.1)
+	var flag_amp := 0.34 if cheering else 0.16
+	for fi in range(_crowd_flags.size()):
+		var fp := _crowd_flags[fi]
+		if is_instance_valid(fp):
+			fp.rotation.z = sin(_anim_clock * flag_speed + float(fi) * 0.9) * flag_amp
+			fp.rotation.y = cos(_anim_clock * (flag_speed * 0.65) + float(fi) * 1.3) * 0.28
+
+	# Ball boys track the ball smoothly
+	if ball != null:
+		for bb in _ball_boys:
+			if is_instance_valid(bb):
+				var to_b := ball.position - bb.position
+				to_b.y = 0.0
+				if to_b.length_squared() > 0.5:
+					bb.rotation.y = lerp_angle(bb.rotation.y, atan2(to_b.x, to_b.z), minf(1.0, delta * 3.5))
+
+	# Throttled player distance LOD & progressive match sweat (~3 Hz)
+	_lod_accum += delta
+	if _lod_accum >= 0.32 and camera != null:
+		_lod_accum = 0.0
+		var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
+		var cam_p := camera.global_position
+		var sweat := 0.85 if weather == "lluvia" else clampf((elapsed_time / maxf(1.0, match_duration)) * 0.38, 0.0, 0.38)
+		for pl in players:
+			if is_instance_valid(pl):
+				pl.apply_distance_lod(cam_p.distance_to(pl.global_position), gfx_q)
+				if weather != "lluvia":
+					pl.set_wetness(sweat)
+
+	# Deformable goal nets multi-axis spring bulge
 	if _net_ripple_home > 0.0:
-		_net_ripple_home = maxf(0.0, _net_ripple_home - delta * 1.4)
-		var wave := 1.0 + sin(_anim_clock * 28.0) * 0.12 * _net_ripple_home
+		_net_ripple_home = maxf(0.0, _net_ripple_home - delta * 1.25)
+		var env_w := _net_ripple_home * _net_ripple_home
+		var wx := 1.0 + sin(_anim_clock * 26.0) * 0.18 * env_w + 0.10 * env_w
+		var wy := 1.0 + cos(_anim_clock * 22.0) * 0.07 * env_w
+		var wz := 1.0 + sin(_anim_clock * 31.0 + 0.8) * 0.11 * env_w
 		for n in _net_nodes_home:
 			if is_instance_valid(n):
-				n.scale = Vector3(wave, 1.0, wave)
+				n.scale = Vector3(wx, wy, wz)
 	if _net_ripple_away > 0.0:
-		_net_ripple_away = maxf(0.0, _net_ripple_away - delta * 1.4)
-		var wave2 := 1.0 + sin(_anim_clock * 28.0) * 0.12 * _net_ripple_away
+		_net_ripple_away = maxf(0.0, _net_ripple_away - delta * 1.25)
+		var env_w2 := _net_ripple_away * _net_ripple_away
+		var wx2 := 1.0 + sin(_anim_clock * 26.0) * 0.18 * env_w2 + 0.10 * env_w2
+		var wy2 := 1.0 + cos(_anim_clock * 22.0) * 0.07 * env_w2
+		var wz2 := 1.0 + sin(_anim_clock * 31.0 + 0.8) * 0.11 * env_w2
 		for n in _net_nodes_away:
 			if is_instance_valid(n):
-				n.scale = Vector3(wave2, 1.0, wave2)
+				n.scale = Vector3(wx2, wy2, wz2)
 
 	# Reactive periodic crowd chants + danger-zone tension during play
 	if state == "playing" and mode != "skill_drill":
@@ -3937,9 +4227,20 @@ func _trigger_goal(scoring_team: int) -> void:
 	Engine.time_scale = 0.42
 
 	var team_name := str(home_club["name"]) if scoring_team == 0 else str(away_club["name"])
+	var team_short := str(home_club.get("short", "LOC")) if scoring_team == 0 else str(away_club.get("short", "VIS"))
+	var assist_txt := ""
+	if passer_cand != null and is_instance_valid(passer_cand) and passer_cand != _last_scorer_player and passer_cand.team_id == scoring_team:
+		assist_txt = " (Asist: %s)" % passer_cand.player_name
+	_match_highlights.append({"min": sim_min, "icon": "⚽", "text": "%s [%s]%s" % [scorer_name, team_short, assist_txt]})
 	lbl_goal_title.text = "¡GOOOOL DE %s!" % team_name.to_upper()
 	lbl_goal_sub.text = "%s  (%d')" % [scorer_name, sim_min]
 	goal_banner.visible = true
+	_show_tv_lower_third(
+		"⚽ GOL • %d'" % sim_min,
+		scorer_name.to_upper(),
+		"%s  %d - %d  %s%s" % [str(home_club.get("short", "LOC")), home_score, away_score, str(away_club.get("short", "VIS")), assist_txt],
+		Color(sc_club.get("primary", "#0ea5e9"))
+	)
 	_show_commentary("¡GOLAZO de %s para %s al minuto %d!" % [scorer_name, team_name, sim_min])
 
 
@@ -4243,6 +4544,139 @@ func _show_referee_card(offender: Footballer3D, is_red: bool) -> void:
 		UiTheme.style_heading(_card_banner_lbl, 14, col)
 		_card_banner.visible = true
 		_card_banner_timer = 2.8
+	var sim_min := int(clampf((elapsed_time / maxf(1.0, match_duration)) * 90.0, 1.0, 90.0))
+	var c_short := str(home_club.get("short", "LOC")) if offender.team_id == 0 else str(away_club.get("short", "VIS"))
+	_match_highlights.append({"min": sim_min, "icon": "🟥" if is_red else "🟨", "text": "%s [%s]" % [offender.player_name, c_short]})
+	_show_tv_lower_third(
+		("🟥 EXPULSIÓN • %d'" if is_red else "🟨 AMONESTACIÓN • %d'") % sim_min,
+		"#%d %s" % [offender.jersey_number, offender.player_name.to_upper()],
+		"Tarjeta %s • %s" % ["Roja directa" if is_red else "Amarilla", c_short],
+		Color(0.95, 0.18, 0.20) if is_red else Color(0.98, 0.82, 0.12)
+	)
+
+
+func _show_tv_lower_third(badge_txt: String, title_txt: String, sub_txt: String, accent_col: Color) -> void:
+	if hud_layer == null:
+		return
+	if _tv_lower_third == null:
+		_tv_lower_third = PanelContainer.new()
+		_tv_lower_third.anchor_left = 0.0
+		_tv_lower_third.anchor_right = 0.0
+		_tv_lower_third.anchor_top = 1.0
+		_tv_lower_third.anchor_bottom = 1.0
+		_tv_lower_third.offset_left = 20
+		_tv_lower_third.offset_right = 385
+		_tv_lower_third.offset_top = -126
+		_tv_lower_third.offset_bottom = -58
+		_tv_lower_third.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud_layer.add_child(_tv_lower_third)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		_tv_lower_third.add_child(hb)
+		_tv_lt_accent = ColorRect.new()
+		_tv_lt_accent.custom_minimum_size = Vector2(6, 52)
+		hb.add_child(_tv_lt_accent)
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 2)
+		hb.add_child(vb)
+		_tv_lt_title = Label.new()
+		vb.add_child(_tv_lt_title)
+		_tv_lt_sub = Label.new()
+		vb.add_child(_tv_lt_sub)
+	_tv_lower_third.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.05, 0.08, 0.14, 0.94), accent_col, 10, 12, 8, 2))
+	_tv_lt_accent.color = accent_col
+	_tv_lt_title.text = "%s   |   %s" % [badge_txt, title_txt]
+	UiTheme.style_heading(_tv_lt_title, 13, Color(0.98, 0.99, 1.0))
+	_tv_lt_sub.text = sub_txt
+	_tv_lt_sub.add_theme_font_size_override("font_size", 12)
+	_tv_lt_sub.add_theme_color_override("font_color", accent_col.lightened(0.32))
+	_tv_lower_third.visible = true
+	_tv_lt_timer = 3.8
+
+
+func _spawn_trophy_ceremony() -> void:
+	if _trophy_stage != null and is_instance_valid(_trophy_stage):
+		return
+	_trophy_stage = Node3D.new()
+	_trophy_stage.position = Vector3(0.0, 0.0, 0.0)
+	add_child(_trophy_stage)
+	var podium_mat := StandardMaterial3D.new()
+	podium_mat.albedo_color = Color(0.08, 0.12, 0.22)
+	podium_mat.roughness = 0.35
+	podium_mat.metallic = 0.25
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(0.98, 0.80, 0.20)
+	gold_mat.metallic = 0.85
+	gold_mat.roughness = 0.18
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color(0.96, 0.76, 0.18)
+	gold_mat.emission_energy_multiplier = 0.65
+	var base := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 2.6
+	bm.bottom_radius = 3.0
+	bm.height = 0.45
+	bm.radial_segments = 24
+	base.mesh = bm
+	base.material_override = podium_mat
+	base.position = Vector3(0.0, 0.225, 0.0)
+	_trophy_stage.add_child(base)
+	var rim := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 2.45
+	rm.outer_radius = 2.68
+	rim.mesh = rm
+	rim.material_override = gold_mat
+	rim.position = Vector3(0.0, 0.46, 0.0)
+	_trophy_stage.add_child(rim)
+	var cup_stem := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.18
+	sm.bottom_radius = 0.36
+	sm.height = 0.72
+	cup_stem.mesh = sm
+	cup_stem.material_override = gold_mat
+	cup_stem.position = Vector3(0.0, 0.82, 0.0)
+	_trophy_stage.add_child(cup_stem)
+	var cup_bowl := MeshInstance3D.new()
+	var cbm := CylinderMesh.new()
+	cbm.top_radius = 0.62
+	cbm.bottom_radius = 0.24
+	cbm.height = 0.88
+	cup_bowl.mesh = cbm
+	cup_bowl.material_override = gold_mat
+	cup_bowl.position = Vector3(0.0, 1.56, 0.0)
+	_trophy_stage.add_child(cup_bowl)
+	_spawn_goal_confetti(0.0, Color(0.98, 0.82, 0.22), Color(home_club.get("primary", "#0ea5e9")))
+
+
+func _add_highlights_block(vb: VBoxContainer) -> void:
+	var hl_box := PanelContainer.new()
+	hl_box.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.10, 0.16, 0.92), UiTheme.COL_BORDER, 10, 12, 8, 1))
+	vb.add_child(hl_box)
+	var hvb := VBoxContainer.new()
+	hvb.add_theme_constant_override("separation", 4)
+	hl_box.add_child(hvb)
+	var ht := Label.new()
+	ht.text = "📺 RESUMEN DE JUGADAS CLAVE"
+	UiTheme.style_heading(ht, 12, UiTheme.COL_GOLD)
+	hvb.add_child(ht)
+	if _match_highlights.is_empty():
+		var none_l := Label.new()
+		none_l.text = "Sin goles ni incidencias registradas hasta el momento."
+		none_l.add_theme_font_size_override("font_size", 11)
+		none_l.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+		hvb.add_child(none_l)
+		return
+	var start_idx := maxi(0, _match_highlights.size() - 6)
+	for i in range(start_idx, _match_highlights.size()):
+		var ev: Dictionary = _match_highlights[i]
+		var el := Label.new()
+		el.text = "%02d'  %s  %s" % [int(ev.get("min", 1)), str(ev.get("icon", "•")), str(ev.get("text", ""))]
+		el.add_theme_font_size_override("font_size", 12)
+		el.add_theme_color_override("font_color", UiTheme.COL_TEXT)
+		hvb.add_child(el)
 
 
 func _reset_kickoff() -> void:
@@ -4263,6 +4697,26 @@ func _reset_kickoff() -> void:
 
 
 func _update_camera(delta: float, zooming: bool) -> void:
+	if _tv_lt_timer > 0.0:
+		_tv_lt_timer = maxf(0.0, _tv_lt_timer - delta)
+		if _tv_lt_timer <= 0.0 and _tv_lower_third != null:
+			_tv_lower_third.visible = false
+	if _cam_attrs != null:
+		var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
+		var want_dof := zooming and gfx_q != "bajo"
+		_cam_attrs.dof_blur_far_enabled = want_dof
+		if want_dof and camera != null:
+			var tgt := _last_scorer_player.position if (_last_scorer_player != null and is_instance_valid(_last_scorer_player)) else ball.position
+			_cam_attrs.dof_blur_far_distance = maxf(8.0, camera.position.distance_to(tgt) + 5.5)
+	if _walkout_timer > 0.0 and state == "playing":
+		_walkout_timer = maxf(0.0, _walkout_timer - delta)
+		var t_wo := 1.0 - (_walkout_timer / 1.45)
+		var start_p := Vector3(0.0, 4.2, -(PITCH_HALF_Z - 1.5))
+		var end_p := Vector3(0.0, 24.0, 31.5)
+		camera.position = start_p.lerp(end_p, smoothstep(0.0, 1.0, t_wo))
+		camera.fov = lerpf(50.0, 44.0, t_wo)
+		camera.look_at(Vector3(0.0, 1.2, 0.0), Vector3.UP)
+		return
 	if state == "set_piece" and (sp_type == "free_kick" or sp_type == "penalty" or sp_type == "corner"):
 		var attack_dir := 1.0 if sp_team == 0 else -1.0
 		var goal_center := Vector3(attack_dir * PITCH_HALF_X, 1.4, sp_aim * (GOAL_HALF_Z * 0.55))
@@ -4357,6 +4811,7 @@ func _dismiss_pre_match() -> void:
 		return
 	pre_match_modal.visible = false
 	state = "playing"
+	_walkout_timer = 1.45
 	AudioManager.play_sfx("whistle_start", 1.0, -3.0)
 	var comeback_t := str(GameData.match_config.get("comeback_title", ""))
 	if not comeback_t.is_empty():
@@ -4377,9 +4832,12 @@ func _end_match() -> void:
 	state = "full_time"
 	AudioManager.play_sfx("whistle_end", 1.0, -2.0)
 
+	var won_trophy := false
 	if mode == "career":
 		var res := CareerManager.record_match_result(home_score, away_score)
 		GameData.last_match_result = res
+		if home_score > away_score and (bool(res.get("season_finished", false)) or bool(res.get("won_cup", false)) or str(GameData.match_config.get("competition", "")).to_lower().find("final") != -1):
+			won_trophy = true
 	elif mode == "exhibition":
 		CareerManager.records["total_goals"] = int(CareerManager.records["total_goals"]) + home_score
 		CareerManager.records["matches_played"] = int(CareerManager.records["matches_played"]) + 1
@@ -4389,8 +4847,14 @@ func _end_match() -> void:
 	elif mode == "comeback":
 		if home_score > away_score:
 			GameData.unlock_achievement("comeback_hero")
+			won_trophy = true
 	elif mode == "tournament":
 		GameData.last_match_result = {"home_score": home_score, "away_score": away_score, "won": home_score >= away_score}
+		if home_score >= away_score:
+			won_trophy = true
+
+	if won_trophy:
+		_spawn_trophy_ceremony()
 
 	_populate_fulltime_modal()
 	fulltime_modal.visible = true
@@ -4933,19 +5397,46 @@ func _populate_pre_match_modal() -> void:
 	meta.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
 	vb.add_child(meta)
 
-	# Key starters preview
+	# Key starters portrait cards preview (TV broadcast lineup)
 	if home_players.size() >= 11:
-		var line_txt := "XI Inicial: "
-		var names: Array[String] = []
+		var lu_title := Label.new()
+		lu_title.text = "ALINEACIÓN TITULAR • SALIDA POR EL TÚNEL"
+		lu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.style_heading(lu_title, 11, UiTheme.COL_GOLD)
+		vb.add_child(lu_title)
+
+		var cards_row := HBoxContainer.new()
+		cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		cards_row.add_theme_constant_override("separation", 6)
+		vb.add_child(cards_row)
+		var h_c := Color(home_club.get("primary", "#1f6feb"))
 		for i in [0, 2, 5, 8, 9, 10]:
-			names.append("#%d %s" % [home_players[i].jersey_number, home_players[i].player_name])
-		var xl := Label.new()
-		xl.text = line_txt + ", ".join(names) + "..."
-		xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		xl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		xl.add_theme_font_size_override("font_size", 13)
-		xl.add_theme_color_override("font_color", UiTheme.COL_TEXT)
-		vb.add_child(xl)
+			var sp := home_players[i]
+			var card := PanelContainer.new()
+			card.custom_minimum_size = Vector2(82, 58)
+			card.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.07, 0.11, 0.18, 0.94), UiTheme.COL_GOLD if sp.is_captain else h_c, 8, 6, 4, 1))
+			cards_row.add_child(card)
+			var cvb := VBoxContainer.new()
+			cvb.add_theme_constant_override("separation", 1)
+			card.add_child(cvb)
+			var top_l := Label.new()
+			top_l.text = "#%d %s%s" % [sp.jersey_number, sp.tactical_role, " (C)" if sp.is_captain else ""]
+			top_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			UiTheme.style_heading(top_l, 10, UiTheme.COL_GOLD if sp.is_captain else UiTheme.COL_INFO)
+			cvb.add_child(top_l)
+			var nm_l := Label.new()
+			var parts := sp.player_name.split(" ")
+			nm_l.text = parts[parts.size() - 1].left(10)
+			nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nm_l.add_theme_font_size_override("font_size", 11)
+			nm_l.add_theme_color_override("font_color", Color.WHITE)
+			cvb.add_child(nm_l)
+			var ov_l := Label.new()
+			ov_l.text = "OVR %d" % sp.ovr
+			ov_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ov_l.add_theme_font_size_override("font_size", 9)
+			ov_l.add_theme_color_override("font_color", UiTheme.COL_ACCENT)
+			cvb.add_child(ov_l)
 
 	var b_go := Button.new()
 	b_go.text = "¡PITAZO INICIAL!"
@@ -4973,13 +5464,13 @@ func _populate_halftime_modal() -> void:
 	panel.add_child(vb)
 
 	var t := Label.new()
-	t.text = "ENTRETiempo — 45'"
 	t.text = "ENTRETIEMPO — 45'"
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiTheme.style_heading(t, 26, UiTheme.COL_GOLD)
 	vb.add_child(t)
 
 	_add_match_stats_block(vb)
+	_add_highlights_block(vb)
 
 	var btn_2nd := Button.new()
 	btn_2nd.text = "Iniciar 2.º Tiempo"
@@ -5195,6 +5686,14 @@ func _perform_live_sub(bench_idx: int) -> void:
 	if _quick_sub_btn != null:
 		_quick_sub_btn.visible = false
 	AudioManager.play_sfx("confirm", 1.05, -4.0)
+	var sim_min := int(clampf((elapsed_time / maxf(1.0, match_duration)) * 90.0, 1.0, 90.0))
+	_match_highlights.append({"min": sim_min, "icon": "🔄", "text": "Entra %s por %s" % [target_out.player_name, out_name]})
+	_show_tv_lower_third(
+		"🔄 SUSTITUCIÓN • %d'" % sim_min,
+		"ENTRA: %s" % target_out.player_name.to_upper(),
+		"SALE: %s  •  Energía 100%%" % out_name,
+		UiTheme.COL_ACCENT
+	)
 	_show_commentary("CAMBIO: Entra %s por %s (energía al 100%%)." % [target_out.player_name, out_name])
 	_refresh_active_player_hud()
 
@@ -5397,7 +5896,15 @@ func _populate_fulltime_modal() -> void:
 		UiTheme.style_mono(sc, 32, UiTheme.COL_ACCENT)
 		vb.add_child(sc)
 	else:
+		if _trophy_stage != null and is_instance_valid(_trophy_stage):
+			var tr_lbl := Label.new()
+			tr_lbl.text = "🏆 ¡CEREMONIA DE CAMPEÓN! EL TROFEO SE LEVANTA EN EL ESTADIO 🏆"
+			tr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tr_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			UiTheme.style_heading(tr_lbl, 14, UiTheme.COL_GOLD)
+			vb.add_child(tr_lbl)
 		_add_match_stats_block(vb)
+		_add_highlights_block(vb)
 		# Compute real 1.0..10.0 player ratings & MVP!
 		var h_won := home_score > away_score
 		var a_won := away_score > home_score

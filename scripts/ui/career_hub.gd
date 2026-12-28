@@ -15,6 +15,8 @@ var neg_offer_val := 0.0
 var fichajes_pos_filter := "TODOS"
 var fichajes_search := ""
 var fichajes_sort := "ovr" # ovr, price
+var squad_pos_filter := "TODOS"
+var squad_sort_mode := "ovr" # ovr, age, value, pos
 var _active_scroll_sc: ScrollContainer = null
 var _scroll_dragging := false
 var _scroll_last_y := 0.0
@@ -33,6 +35,7 @@ var _rejected_nt_key := ""
 
 
 func _ready() -> void:
+	ShopDataScript.load_user_settings_into_game()
 	NTDataScript.ensure_registered(GameData)
 	ExtraLeaguesScript.ensure_registered(GameData)
 	_load_local_nt_state()
@@ -397,6 +400,33 @@ func _build_career_dashboard(parent: Control) -> void:
 	bud_lbl.text = "€%.1fM" % CareerManager.budget
 	UiTheme.style_mono(bud_lbl, 14, UiTheme.COL_GOLD)
 	bud_v.add_child(bud_lbl)
+
+	var sq_val_sum := 0.0
+	for _sp in CareerManager.squad:
+		sq_val_sum += ShopDataScript.estimate_transfermarkt_value(_sp)
+	var val_v := VBoxContainer.new()
+	val_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	val_v.add_theme_constant_override("separation", 0)
+	ip_h.add_child(val_v)
+	var vk_l := Label.new()
+	vk_l.text = "PLANTEL TM"
+	UiTheme.style_heading(vk_l, 9, UiTheme.COL_TEXT_MUTED)
+	val_v.add_child(vk_l)
+	var vv_l := Label.new()
+	vv_l.text = ShopDataScript.format_market_value(sq_val_sum)
+	UiTheme.style_mono(vv_l, 13, UiTheme.COL_ACCENT)
+	val_v.add_child(vv_l)
+
+	var btn_cfg := Button.new()
+	btn_cfg.text = "⚙"
+	btn_cfg.tooltip_text = "Ajustes de Gráficos, Controles y Audio"
+	btn_cfg.custom_minimum_size = Vector2(38, 38)
+	btn_cfg.focus_mode = Control.FOCUS_NONE
+	btn_cfg.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click")
+		SettingsOverlayScript.open(self)
+	)
+	top_h.add_child(btn_cfg)
 
 	var btn_slots := Button.new()
 	btn_slots.text = "Ranura %d" % (CareerManager.active_slot + 1)
@@ -1049,6 +1079,85 @@ func _build_tab_plantilla(parent: Control) -> void:
 	)
 	extra_row.add_child(btn_backup)
 
+	# Tactical Style Selector (persisted & applied in 3D matches)
+	var cur_style := str(GameData.user_settings.get("career_tactic_style", "balanced"))
+	var st_row := HBoxContainer.new()
+	st_row.add_theme_constant_override("separation", 4)
+	left_v.add_child(st_row)
+	for sp_t in [["balanced", "Equil."], ["possession", "Posesión"], ["counter", "Contra"], ["high_press", "Presión"], ["park_bus", "Defens."]]:
+		var sb_t := Button.new()
+		sb_t.text = str(sp_t[1])
+		sb_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb_t.add_theme_font_size_override("font_size", 10)
+		var sk_c := str(sp_t[0])
+		if cur_style == sk_c:
+			UiTheme.style_primary_button(sb_t, UiTheme.COL_INFO)
+		sb_t.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			GameData.user_settings["career_tactic_style"] = sk_c
+			ShopDataScript.save_user_settings(GameData.user_settings)
+			status_toast = "Estilo táctico actualizado: %s" % str(sp_t[1])
+			_rebuild_screen()
+		)
+		st_row.add_child(sb_t)
+
+	# Dressing Room Actions: Team Talk & Physio Recovery
+	var ex_data := ShopDataScript.get_career_match_extras(CareerManager.active_slot)
+	var talk_done := int(ex_data.get("last_talk_md", -1)) == CareerManager.matchday and int(ex_data.get("last_talk_s", -1)) == CareerManager.season
+	var boost_done := int(ex_data.get("last_boost_md", -1)) == CareerManager.matchday and int(ex_data.get("last_boost_s", -1)) == CareerManager.season
+
+	var mgmt_row := HBoxContainer.new()
+	mgmt_row.add_theme_constant_override("separation", 6)
+	left_v.add_child(mgmt_row)
+
+	var btn_talk := Button.new()
+	btn_talk.text = "🗣 Charla OK" if talk_done else "🗣 Charla (+Confianza)"
+	btn_talk.disabled = talk_done
+	btn_talk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_talk.custom_minimum_size = Vector2(0, 32)
+	btn_talk.add_theme_font_size_override("font_size", 11)
+	if not talk_done:
+		UiTheme.style_primary_button(btn_talk, UiTheme.COL_ACCENT)
+	btn_talk.pressed.connect(func() -> void:
+		CareerManager.morale = clampi(CareerManager.morale + 6, 0, 100)
+		for p_m in CareerManager.squad:
+			p_m["morale"] = clampi(int(p_m.get("morale", 75)) + 7, 30, 99)
+		CareerManager.save_now()
+		var d_ex := ShopDataScript.get_career_match_extras(CareerManager.active_slot)
+		d_ex["last_talk_md"] = CareerManager.matchday
+		d_ex["last_talk_s"] = CareerManager.season
+		ShopDataScript.save_career_match_extras(CareerManager.active_slot, d_ex)
+		status_toast = "🗣 Gran charla de vestuario: Confianza +6%% y moral del plantel al alza."
+		AudioManager.play_sfx("confirm")
+		_rebuild_screen()
+	)
+	mgmt_row.add_child(btn_talk)
+
+	var btn_physio := Button.new()
+	btn_physio.text = "🏥 Fisio (€0.6M)"
+	btn_physio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_physio.custom_minimum_size = Vector2(0, 32)
+	btn_physio.add_theme_font_size_override("font_size", 11)
+	btn_physio.pressed.connect(func() -> void:
+		if CareerManager.budget < 0.6:
+			status_toast = "Presupuesto insuficiente (€0.6M requeridos para fisioterapia)."
+			AudioManager.play_sfx("click")
+		else:
+			CareerManager.budget = maxf(0.0, CareerManager.budget - 0.6)
+			var healed := 0
+			for p_h in CareerManager.squad:
+				var inj := int(p_h.get("injured_weeks", 0))
+				if inj > 0:
+					p_h["injured_weeks"] = maxi(0, inj - 1)
+					healed += 1
+				p_h["morale"] = clampi(int(p_h.get("morale", 75)) + 4, 30, 99)
+			CareerManager.save_now()
+			status_toast = "🏥 Sesión médica completada (%d lesionados acelerados + recuperación física)." % healed
+			AudioManager.play_sfx("confirm")
+		_rebuild_screen()
+	)
+	mgmt_row.add_child(btn_physio)
+
 	# Weekly Training Bar
 	var tr_lbl := Label.new()
 	tr_lbl.text = "Entrenamiento Semanal (Nv. %d):" % CareerManager.training_level
@@ -1077,29 +1186,89 @@ func _build_tab_plantilla(parent: Control) -> void:
 	board.formation_key = CareerManager.formation
 	left_v.add_child(board)
 
-	# Right: Squad List with Injury/Suspension/Loan badges
+	# Right: Filter/Sort Bar + Squad List with TM Values & Individual +1 OVR Training
+	var right_v := VBoxContainer.new()
+	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_v.add_theme_constant_override("separation", 6)
+	h.add_child(right_v)
+
+	var filter_row := HBoxContainer.new()
+	filter_row.add_theme_constant_override("separation", 5)
+	right_v.add_child(filter_row)
+	for pf in ["TODOS", "POR", "DEF", "MED", "DEL"]:
+		var pfb := Button.new()
+		pfb.text = pf
+		pfb.add_theme_font_size_override("font_size", 11)
+		pfb.custom_minimum_size = Vector2(46, 28)
+		if squad_pos_filter == pf:
+			UiTheme.style_primary_button(pfb, UiTheme.COL_ACCENT)
+		var pf_c := str(pf)
+		pfb.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			squad_pos_filter = pf_c
+			_rebuild_screen()
+		)
+		filter_row.add_child(pfb)
+	var fsp := Control.new()
+	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	filter_row.add_child(fsp)
+	for sm_pair in [["ovr", "OVR↓"], ["value", "TM↓"], ["age", "Edad↑"], ["pos", "Pos"]]:
+		var smb := Button.new()
+		smb.text = str(sm_pair[1])
+		smb.add_theme_font_size_override("font_size", 11)
+		smb.custom_minimum_size = Vector2(48, 28)
+		if squad_sort_mode == str(sm_pair[0]):
+			UiTheme.style_primary_button(smb, UiTheme.COL_GOLD)
+		var sm_c := str(sm_pair[0])
+		smb.pressed.connect(func() -> void:
+			AudioManager.play_sfx("click")
+			squad_sort_mode = sm_c
+			_rebuild_screen()
+		)
+		filter_row.add_child(smb)
+
 	var sc := ScrollContainer.new()
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	h.add_child(sc)
+	right_v.add_child(sc)
 	_register_touch_scroll(sc)
 	var sv := VBoxContainer.new()
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_theme_constant_override("separation", 6)
 	sc.add_child(sv)
 
-	for p in CareerManager.squad:
+	var filtered_sq: Array[Dictionary] = []
+	for p_raw in CareerManager.squad:
+		if squad_pos_filter == "TODOS" or str(p_raw.get("pos", "")) == squad_pos_filter:
+			filtered_sq.append(p_raw)
+	filtered_sq.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if squad_sort_mode == "age":
+			return int(a.get("age", 25)) < int(b.get("age", 25))
+		elif squad_sort_mode == "value":
+			return ShopDataScript.estimate_transfermarkt_value(a) > ShopDataScript.estimate_transfermarkt_value(b)
+		elif squad_sort_mode == "pos":
+			var ord_map := {"POR": 0, "DEF": 1, "MED": 2, "DEL": 3}
+			var pa := int(ord_map.get(str(a.get("pos", "MED")), 2))
+			var pb := int(ord_map.get(str(b.get("pos", "MED")), 2))
+			if pa != pb:
+				return pa < pb
+			return int(a.get("ovr", 70)) > int(b.get("ovr", 70))
+		return int(a.get("ovr", 70)) > int(b.get("ovr", 70))
+	)
+
+	for p in filtered_sq:
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.08, 0.13, 0.22, 0.92), UiTheme.COL_BORDER, 8, 10, 5, 1))
 		sv.add_child(row)
 		var rh := HBoxContainer.new()
-		rh.add_theme_constant_override("separation", 8)
+		rh.add_theme_constant_override("separation", 7)
 		row.add_child(rh)
 
 		var pos_l := Label.new()
 		pos_l.text = str(p["pos"])
-		pos_l.custom_minimum_size = Vector2(40, 0)
-		UiTheme.style_heading(pos_l, 13, UiTheme.COL_ACCENT)
+		pos_l.custom_minimum_size = Vector2(38, 0)
+		UiTheme.style_heading(pos_l, 12, UiTheme.COL_ACCENT)
 		rh.add_child(pos_l)
 
 		var extra_tag := ""
@@ -1109,7 +1278,7 @@ func _build_tab_plantilla(parent: Control) -> void:
 		if ban_g > 0:
 			extra_tag += " [🟥 Sanc. %dp]" % ban_g
 		else:
-			var y_acc := int(ShopDataScript.get_career_match_extras(CareerManager.active_slot).get("yellows", {}).get(str(p["name"]), 0))
+			var y_acc := int(ex_data.get("yellows", {}).get(str(p["name"]), 0))
 			if y_acc > 0:
 				extra_tag += " [🟨 %d/3]" % y_acc
 		if str(p.get("contract_type", "permanent")) == "loan":
@@ -1126,26 +1295,53 @@ func _build_tab_plantilla(parent: Control) -> void:
 		else:
 			form_l.text = "▼"
 			form_l.add_theme_color_override("font_color", Color(0.95, 0.30, 0.28))
-		form_l.custom_minimum_size = Vector2(18, 0)
+		form_l.custom_minimum_size = Vector2(16, 0)
 		form_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rh.add_child(form_l)
 
 		var name_l := Label.new()
 		name_l.text = "%s (%d)%s" % [str(p["name"]), int(p["age"]), extra_tag]
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_l.add_theme_font_size_override("font_size", 13)
+		name_l.add_theme_font_size_override("font_size", 12)
 		rh.add_child(name_l)
 
+		var tm_v := ShopDataScript.estimate_transfermarkt_value(p)
 		var ovr_l := Label.new()
-		ovr_l.text = "OVR %d | POT %d" % [int(p["ovr"]), int(p["pot"])]
-		UiTheme.style_mono(ovr_l, 12, UiTheme.COL_GOLD)
+		ovr_l.text = "%d/%d • %s" % [int(p["ovr"]), int(p["pot"]), ShopDataScript.format_market_value(tm_v)]
+		UiTheme.style_mono(ovr_l, 11, UiTheme.COL_GOLD)
 		rh.add_child(ovr_l)
 
 		var pid := str(p["id"])
+		var can_boost := not boost_done and int(p.get("ovr", 70)) < int(p.get("pot", 70)) and CareerManager.budget >= 1.8
+		var b_tr := Button.new()
+		b_tr.text = "+1"
+		b_tr.tooltip_text = "Entrenamiento individual (+1 OVR por €1.8M, 1x/jornada)"
+		b_tr.custom_minimum_size = Vector2(36, 28)
+		b_tr.add_theme_font_size_override("font_size", 11)
+		b_tr.disabled = not can_boost
+		if can_boost:
+			UiTheme.style_primary_button(b_tr, UiTheme.COL_INFO)
+		b_tr.pressed.connect(func() -> void:
+			for sp_u in CareerManager.squad:
+				if str(sp_u.get("id", "")) == pid:
+					sp_u["ovr"] = mini(int(sp_u.get("pot", 99)), int(sp_u.get("ovr", 70)) + 1)
+					CareerManager.budget = maxf(0.0, CareerManager.budget - 1.8)
+					CareerManager.save_now()
+					var d_b := ShopDataScript.get_career_match_extras(CareerManager.active_slot)
+					d_b["last_boost_md"] = CareerManager.matchday
+					d_b["last_boost_s"] = CareerManager.season
+					ShopDataScript.save_career_match_extras(CareerManager.active_slot, d_b)
+					status_toast = "🏋 %s subió a OVR %d (+1 entrenamiento individual)." % [str(sp_u["name"]), int(sp_u["ovr"])]
+					AudioManager.play_sfx("confirm")
+					break
+			_rebuild_screen()
+		)
+		rh.add_child(b_tr)
+
 		var b_st := Button.new()
 		b_st.text = "Titular" if bool(p.get("starter", false)) else "Sup."
-		b_st.custom_minimum_size = Vector2(72, 30)
-		b_st.add_theme_font_size_override("font_size", 12)
+		b_st.custom_minimum_size = Vector2(64, 28)
+		b_st.add_theme_font_size_override("font_size", 11)
 		if bool(p.get("starter", false)):
 			UiTheme.style_primary_button(b_st, UiTheme.COL_ACCENT)
 		b_st.pressed.connect(func() -> void:
@@ -1157,8 +1353,8 @@ func _build_tab_plantilla(parent: Control) -> void:
 
 		var b_sell := Button.new()
 		b_sell.text = "Vender"
-		b_sell.custom_minimum_size = Vector2(68, 30)
-		b_sell.add_theme_font_size_override("font_size", 12)
+		b_sell.custom_minimum_size = Vector2(62, 28)
+		b_sell.add_theme_font_size_override("font_size", 11)
 		b_sell.pressed.connect(func() -> void:
 			var r := CareerManager.sell_player(pid)
 			status_toast = str(r["msg"])
@@ -1753,6 +1949,109 @@ func _build_tab_club(parent: Control) -> void:
 			_rebuild_screen()
 		)
 		sh.add_child(b_sp)
+
+	# Club Valuation (Transfermarkt) & Board Budget Injection on left column
+	var ex_c := ShopDataScript.get_career_match_extras(CareerManager.active_slot)
+	var total_val := 0.0
+	var age_sum := 0.0
+	var mvp_p_name := "-"
+	var mvp_p_val := 0.0
+	for p_v in CareerManager.squad:
+		var pv := ShopDataScript.estimate_transfermarkt_value(p_v)
+		total_val += pv
+		age_sum += float(p_v.get("age", 25))
+		if pv > mvp_p_val:
+			mvp_p_val = pv
+			mvp_p_name = str(p_v.get("name", "-"))
+	var avg_age := age_sum / float(maxi(1, CareerManager.squad.size()))
+
+	var fin_card := PanelContainer.new()
+	fin_card.add_theme_stylebox_override("panel", UiTheme.make_accent_card_style(UiTheme.COL_GOLD, UiTheme.COL_PANEL_LIGHT, 10, 14, 10))
+	lv.add_child(fin_card)
+	var fin_v := VBoxContainer.new()
+	fin_v.add_theme_constant_override("separation", 6)
+	fin_card.add_child(fin_v)
+	var fin_t := Label.new()
+	fin_t.text = "💼 DIRECTIVA Y VALUACIÓN TRANSFERMARKT"
+	UiTheme.style_heading(fin_t, 14, UiTheme.COL_GOLD)
+	fin_v.add_child(fin_t)
+	var fin_s := Label.new()
+	fin_s.text = "Valor Plantel: %s  •  Edad Media: %.1f años\nJugador más valioso: %s (%s)" % [
+		ShopDataScript.format_market_value(total_val), avg_age, mvp_p_name, ShopDataScript.format_market_value(mvp_p_val)
+	]
+	fin_s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fin_s.add_theme_font_size_override("font_size", 12)
+	fin_s.add_theme_color_override("font_color", UiTheme.COL_TEXT)
+	fin_v.add_child(fin_s)
+
+	var board_used := int(ex_c.get("board_grant_season", -1)) == CareerManager.season
+	var b_grant := Button.new()
+	b_grant.text = "Fondos solicitados esta temporada" if board_used else "💼 Pedir Inyección de Presupuesto (+€5.0M)"
+	b_grant.disabled = board_used or CareerManager.morale < 60
+	if not b_grant.disabled:
+		UiTheme.style_primary_button(b_grant, UiTheme.COL_GOLD)
+	b_grant.pressed.connect(func() -> void:
+		CareerManager.budget += 5.0
+		CareerManager.morale = clampi(CareerManager.morale - 8, 20, 100)
+		CareerManager.save_now()
+		var d_g := ShopDataScript.get_career_match_extras(CareerManager.active_slot)
+		d_g["board_grant_season"] = CareerManager.season
+		ShopDataScript.save_career_match_extras(CareerManager.active_slot, d_g)
+		status_toast = "💼 La directiva aprobó +€5.0M extra (Confianza -8%% por mayor exigencia)."
+		AudioManager.play_sfx("confirm")
+		_rebuild_screen()
+	)
+	fin_v.add_child(b_grant)
+
+	# Press Conference Card on right column (1x per matchday)
+	var press_done := int(ex_c.get("press_md", -1)) == CareerManager.matchday and int(ex_c.get("press_s", -1)) == CareerManager.season
+	var pr_card := PanelContainer.new()
+	pr_card.add_theme_stylebox_override("panel", UiTheme.make_accent_card_style(UiTheme.COL_ACCENT, UiTheme.COL_PANEL_LIGHT, 10, 14, 10))
+	rv.add_child(pr_card)
+	var pr_v := VBoxContainer.new()
+	pr_v.add_theme_constant_override("separation", 6)
+	pr_card.add_child(pr_v)
+	var pr_t := Label.new()
+	pr_t.text = "🎙 RUEDA DE PRENSA" + (" (COMPLETADA)" if press_done else " (DISPONIBLE)")
+	UiTheme.style_heading(pr_t, 14, UiTheme.COL_ACCENT)
+	pr_v.add_child(pr_t)
+	var pr_row := HBoxContainer.new()
+	pr_row.add_theme_constant_override("separation", 6)
+	pr_v.add_child(pr_row)
+	for pr_opt in [
+		["motivar", "Motivar (+5% Conf.)", UiTheme.COL_ACCENT],
+		["cantera", "Respaldar Cantera", UiTheme.COL_INFO],
+		["comercial", "Exigir (+€1.2M)", UiTheme.COL_GOLD],
+	]:
+		var pb := Button.new()
+		pb.text = str(pr_opt[1])
+		pb.disabled = press_done
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.add_theme_font_size_override("font_size", 11)
+		if not press_done:
+			UiTheme.style_primary_button(pb, pr_opt[2])
+		var pk := str(pr_opt[0])
+		pb.pressed.connect(func() -> void:
+			var d_p := ShopDataScript.get_career_match_extras(CareerManager.active_slot)
+			d_p["press_md"] = CareerManager.matchday
+			d_p["press_s"] = CareerManager.season
+			ShopDataScript.save_career_match_extras(CareerManager.active_slot, d_p)
+			if pk == "motivar":
+				CareerManager.morale = clampi(CareerManager.morale + 5, 0, 100)
+				status_toast = "🎙 Declaraciones positivas: Confianza +5%% y afición ilusionada."
+			elif pk == "cantera":
+				var kid: Dictionary = CareerExtrasScript.scout_youth_prospect(CareerManager.season * 17 + CareerManager.matchday + CareerManager.squad.size() + 3)
+				CareerManager.squad.append(kid)
+				status_toast = "🎙 Cantera respaldada: promovido %s (%s, POT %d)." % [str(kid["name"]), str(kid["pos"]), int(kid["pot"])]
+			else:
+				CareerManager.budget += 1.2
+				CareerManager.morale = clampi(CareerManager.morale - 3, 20, 100)
+				status_toast = "🎙 Rueda de prensa ambiciosa: +€1.2M de bonus comercial (Confianza -3%%)."
+			CareerManager.save_now()
+			AudioManager.play_sfx("confirm")
+			_rebuild_screen()
+		)
+		pr_row.add_child(pb)
 
 
 func _build_tab_competiciones(parent: Control) -> void:

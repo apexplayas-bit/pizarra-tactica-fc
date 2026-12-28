@@ -5,6 +5,8 @@ extends Control
 var _btn_mute: Button
 var _diff_pill_lbl: Label
 var _active_nav := "inicio"
+var _bg_tex: TextureRect = null
+var _bg_anim_t := 0.0
 
 
 const SettingsOverlayScript := preload("res://scripts/ui/settings_overlay.gd")
@@ -26,6 +28,15 @@ func _ready() -> void:
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+func _process(delta: float) -> void:
+	_bg_anim_t += delta
+	if _bg_tex != null and is_instance_valid(_bg_tex):
+		var sc := 1.04 + sin(_bg_anim_t * 0.22) * 0.03
+		_bg_tex.pivot_offset = _bg_tex.size * 0.5
+		_bg_tex.scale = Vector2(sc, sc)
+		_bg_tex.position = Vector2(sin(_bg_anim_t * 0.16) * 10.0, cos(_bg_anim_t * 0.12) * 6.0)
+
+
 func _apply_menu_track(track_idx: int) -> void:
 	var mp: AudioStreamPlayer = AudioManager.get("music_player") as AudioStreamPlayer
 	if mp != null:
@@ -40,7 +51,7 @@ func _build_ui() -> void:
 	for ch in get_children():
 		ch.queue_free()
 
-	# Full-bleed night stadium backdrop
+	# Full-bleed night stadium backdrop with subtle live camera drift
 	var bg := TextureRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -50,11 +61,12 @@ func _build_ui() -> void:
 	elif ResourceLoader.exists("res://assets/ui/menu_stadium_bg.png"):
 		bg.texture = load("res://assets/ui/menu_stadium_bg.png")
 	add_child(bg)
+	_bg_tex = bg
 
 	# Atmospheric dark navy gradient vignette
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.04, 0.08, 0.62)
+	dim.color = Color(0.02, 0.04, 0.08, 0.60)
 	add_child(dim)
 
 	# Safe margin container

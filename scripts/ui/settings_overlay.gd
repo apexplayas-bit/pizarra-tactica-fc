@@ -140,6 +140,15 @@ static func open(parent: Node, on_closed: Callable = Callable()) -> Control:
 	var gfx_row := HBoxContainer.new()
 	gfx_row.add_theme_constant_override("separation", 6)
 	vb.add_child(gfx_row)
+	var gfx_desc := Label.new()
+	gfx_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gfx_desc.add_theme_font_size_override("font_size", 11)
+	gfx_desc.add_theme_color_override("font_color", UiTheme.COL_TEXT_MUTED)
+	var gfx_desc_map := {
+		"bajo": "Máximo FPS en Android: sin sombras dinámicas, partículas reducidas, público optimizado y sin DOF.",
+		"medio": "Equilibrado: sombras suaves, haces de reflectores, charcos en lluvia, banderas, DOF en goles y LOD.",
+		"alto": "Calidad máxima: sombras extendidas, máximo detalle de césped/lluvia, 18 banderas y efectos completos.",
+	}
 	var gfx_opts: Array[String] = ["bajo", "medio", "alto"]
 	var gfx_btns: Array[Button] = []
 	for g_key in gfx_opts:
@@ -153,6 +162,7 @@ static func open(parent: Node, on_closed: Callable = Callable()) -> Control:
 			GameData.user_settings["gfx_quality"] = g_c
 			_persist_settings()
 			AudioManager.play_sfx("click")
+			gfx_desc.text = str(gfx_desc_map.get(g_c, ""))
 			for j in range(gfx_opts.size()):
 				if gfx_opts[j] == g_c:
 					UiTheme.style_primary_button(gfx_btns[j], UiTheme.COL_INFO)
@@ -162,9 +172,11 @@ static func open(parent: Node, on_closed: Callable = Callable()) -> Control:
 		gfx_row.add_child(gb)
 		gfx_btns.append(gb)
 	var cur_gfx := str(GameData.user_settings.get("gfx_quality", "medio"))
+	gfx_desc.text = str(gfx_desc_map.get(cur_gfx, ""))
 	for j in range(gfx_opts.size()):
 		if gfx_opts[j] == cur_gfx:
 			UiTheme.style_primary_button(gfx_btns[j], UiTheme.COL_INFO)
+	vb.add_child(gfx_desc)
 
 	# 3. MATCH SPEED (Ritmo del Partido) — prominently visible!
 	var spd_lbl := Label.new()

@@ -92,31 +92,45 @@ var _press_ring: MeshInstance3D
 var _front_num_lbl: Label3D
 var _back_num_lbl: Label3D
 var _back_name_lbl: Label3D
+var is_captain := false
+var _wetness := 0.0
+var _jersey_shader_mat: ShaderMaterial = null
+var _skin_mat_ref: StandardMaterial3D = null
+var _main_mesh_inst: MeshInstance3D = null
 
 const SKIN_TONES := [
-	Color(0.96, 0.80, 0.68),
-	Color(0.89, 0.69, 0.53),
-	Color(0.76, 0.54, 0.38),
+	Color(0.98, 0.84, 0.73),
+	Color(0.94, 0.77, 0.63),
+	Color(0.88, 0.68, 0.52),
+	Color(0.80, 0.59, 0.43),
+	Color(0.70, 0.49, 0.34),
 	Color(0.56, 0.37, 0.25),
-	Color(0.37, 0.23, 0.15),
+	Color(0.43, 0.27, 0.18),
+	Color(0.32, 0.19, 0.12),
 ]
 
 const HAIR_COLORS := [
-	Color(0.09, 0.09, 0.11),
-	Color(0.26, 0.16, 0.10),
-	Color(0.58, 0.40, 0.18),
-	Color(0.86, 0.73, 0.30),
-	Color(0.52, 0.18, 0.12),
-	Color(0.18, 0.14, 0.12),
+	Color(0.08, 0.08, 0.10),
+	Color(0.18, 0.12, 0.09),
+	Color(0.32, 0.20, 0.12),
+	Color(0.56, 0.39, 0.19),
+	Color(0.86, 0.73, 0.32),
+	Color(0.90, 0.86, 0.74),
+	Color(0.58, 0.20, 0.12),
+	Color(0.42, 0.44, 0.48),
 ]
 
 const BOOT_COLORS := [
 	Color(0.10, 0.11, 0.15),
-	Color(0.92, 0.18, 0.22),
-	Color(0.08, 0.86, 0.50),
-	Color(0.96, 0.74, 0.14),
-	Color(0.16, 0.62, 0.98),
-	Color(0.94, 0.96, 0.98),
+	Color(0.94, 0.18, 0.22),
+	Color(0.08, 0.88, 0.52),
+	Color(0.98, 0.76, 0.14),
+	Color(0.14, 0.64, 0.98),
+	Color(0.95, 0.97, 0.99),
+	Color(0.98, 0.42, 0.10),
+	Color(0.76, 0.20, 0.94),
+	Color(0.96, 0.24, 0.64),
+	Color(0.16, 0.88, 0.86),
 ]
 
 const GLOVE_COLORS := [
@@ -451,7 +465,10 @@ func _build_glb_character(
 			mesh_inst = all_m[0] as MeshInstance3D
 
 	# Apply club-accurate kit materials (1-surface Tripo baked mesh OR 5-surface legacy mesh)
+	_main_mesh_inst = mesh_inst
 	if mesh_inst != null and mesh_inst.mesh != null:
+		var gfx_q := str(GameData.user_settings.get("gfx_quality", "medio"))
+		mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if gfx_q == "bajo" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		var surf_cnt := mesh_inst.get_surface_override_material_count()
 		if _is_tripo_rig and surf_cnt == 1:
 			var orig_tripo := mesh_inst.mesh.surface_get_material(0)
@@ -463,20 +480,27 @@ func _build_glb_character(
 				tm.albedo_color = tint_base
 				tm.roughness = 0.72
 				tm.metallic = 0.0
-				tm.rim_enabled = false
+				tm.rim_enabled = true
+				tm.rim = 0.20
+				tm.rim_tint = 0.30
 				tm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				tm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 				mesh_inst.set_surface_override_material(0, tm)
 		elif surf_cnt > 0:
 			if _is_tripo_rig:
-				# Clean matte skin tone so old baked Tripo shirt colors never bleed across waist/arms
+				# Clean matte skin tone with subtle Fresnel rim & sweat-ready roughness
 				var clean_skin := StandardMaterial3D.new()
-				clean_skin.albedo_color = SKIN_TONES[skin_idx % SKIN_TONES.size()]
-				clean_skin.roughness = 0.68
+				var name_hash: int = absi(player_name.hash())
+				clean_skin.albedo_color = SKIN_TONES[(skin_idx + name_hash) % SKIN_TONES.size()]
+				clean_skin.roughness = 0.62
 				clean_skin.metallic = 0.0
-				clean_skin.rim_enabled = false
+				clean_skin.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+				clean_skin.rim_enabled = true
+				clean_skin.rim = 0.22
+				clean_skin.rim_tint = 0.28
 				clean_skin.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 				clean_skin.cull_mode = BaseMaterial3D.CULL_BACK
+				_skin_mat_ref = clean_skin
 				mesh_inst.set_surface_override_material(0, clean_skin)
 			else:
 				var orig_m := mesh_inst.mesh.surface_get_material(0)
@@ -484,6 +508,7 @@ func _build_glb_character(
 					var skin_m := (orig_m as StandardMaterial3D).duplicate() as StandardMaterial3D
 					skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
 					skin_m.roughness = 0.62
+					_skin_mat_ref = skin_m
 					mesh_inst.set_surface_override_material(0, skin_m)
 		# Apply Shop equipped kit override for user's home outfield team if equipped
 		var eff_primary := primary
@@ -504,25 +529,27 @@ func _build_glb_character(
 		var gk_primary := Color(0.12, 0.80, 0.44) if team_id == 0 else Color(0.95, 0.56, 0.08)
 		var gk_secondary := Color(0.06, 0.24, 0.16) if team_id == 0 else Color(0.18, 0.12, 0.06)
 
-		# Surface 1: Patterned club jersey (object-space shader on Tripo rigs -> crisp stripes/sash/band!)
+		# Surface 1: Patterned club jersey (fabric weave, crest, sponsor, captain armband, sweat/rain, rim)
 		if surf_cnt > 1:
 			var j_prim := gk_primary if is_goalkeeper else eff_primary
 			var j_sec := gk_secondary if is_goalkeeper else eff_secondary
 			var j_pat := 4 if is_goalkeeper else (eff_pattern % 5)
 			if _is_tripo_rig:
-				mesh_inst.set_surface_override_material(1, _make_tripo_jersey_shader_mat(j_prim, j_sec, j_pat))
+				_jersey_shader_mat = _make_tripo_jersey_shader_mat(j_prim, j_sec, j_pat, _wetness, is_captain)
+				mesh_inst.set_surface_override_material(1, _jersey_shader_mat)
 			else:
 				var mat_jersey := StandardMaterial3D.new()
 				mat_jersey.albedo_color = j_prim
-				mat_jersey.roughness = 0.84
+				mat_jersey.roughness = 0.80
 				mat_jersey.metallic = 0.0
-				mat_jersey.rim_enabled = false
+				mat_jersey.rim_enabled = true
+				mat_jersey.rim = 0.20
 				mat_jersey.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 				mat_jersey.vertex_color_use_as_albedo = false
 				mat_jersey.cull_mode = BaseMaterial3D.CULL_BACK
 				mat_jersey.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 				mesh_inst.set_surface_override_material(1, mat_jersey)
-		# Surface 2: Shorts (authentic club shorts color or Shop kit override, smooth matte)
+		# Surface 2: Shorts (authentic club shorts color or Shop kit override, subtle rim)
 		if surf_cnt > 2:
 			var shorts_col := eff_secondary.darkened(0.06) if eff_secondary.get_luminance() > 0.25 else eff_primary.darkened(0.18)
 			if is_goalkeeper:
@@ -535,9 +562,11 @@ func _build_glb_character(
 					shorts_col = Color(_sh_hex)
 			var mat_shorts := StandardMaterial3D.new()
 			mat_shorts.albedo_color = shorts_col
-			mat_shorts.roughness = 0.86
+			mat_shorts.roughness = 0.82
 			mat_shorts.metallic = 0.0
-			mat_shorts.rim_enabled = false
+			mat_shorts.rim_enabled = true
+			mat_shorts.rim = 0.16
+			mat_shorts.rim_tint = 0.25
 			mat_shorts.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_shorts.vertex_color_use_as_albedo = false
 			mat_shorts.cull_mode = BaseMaterial3D.CULL_BACK
@@ -548,9 +577,10 @@ func _build_glb_character(
 			var sock_col := (gk_primary.darkened(0.10) if is_goalkeeper else eff_primary)
 			var mat_socks := StandardMaterial3D.new()
 			mat_socks.albedo_color = sock_col
-			mat_socks.roughness = 0.88
+			mat_socks.roughness = 0.84
 			mat_socks.metallic = 0.0
-			mat_socks.rim_enabled = false
+			mat_socks.rim_enabled = true
+			mat_socks.rim = 0.14
 			mat_socks.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_socks.vertex_color_use_as_albedo = false
 			mat_socks.cull_mode = BaseMaterial3D.CULL_BACK
@@ -565,16 +595,19 @@ func _build_glb_character(
 					var eq_b: Color = sd_b.get_equipped_boot_color()
 					if eq_b.a > 0.5:
 						final_boot_col = eq_b
-			var mat_boots := _make_stylized_mat(final_boot_col, 0.30, false, 0.12)
-			mat_boots.metallic = 0.12
+			var mat_boots := _make_stylized_mat(final_boot_col, 0.26, false, 0.18)
+			mat_boots.metallic = 0.16
 			mesh_inst.set_surface_override_material(4, mat_boots)
-		# Surface 5: Real mesh hair (zero floating spheres!)
+		# Surface 5: Real mesh hair with richer natural variety
 		if surf_cnt > 5:
 			var mat_hair := StandardMaterial3D.new()
-			mat_hair.albedo_color = HAIR_COLORS[(jersey_number + skin_idx) % HAIR_COLORS.size()]
-			mat_hair.roughness = 0.88
-			mat_hair.metallic = 0.0
-			mat_hair.rim_enabled = false
+			var h_hash: int = absi(player_name.hash() + jersey_number * 7)
+			mat_hair.albedo_color = HAIR_COLORS[(h_hash + skin_idx) % HAIR_COLORS.size()]
+			mat_hair.roughness = 0.78
+			mat_hair.metallic = 0.04
+			mat_hair.rim_enabled = true
+			mat_hair.rim = 0.18
+			mat_hair.rim_tint = 0.35
 			mat_hair.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat_hair.cull_mode = BaseMaterial3D.CULL_BACK
 			mesh_inst.set_surface_override_material(5, mat_hair)
@@ -687,7 +720,7 @@ func _build_glb_character(
 				_current_anim = "walk"
 
 
-static func _make_tripo_jersey_shader_mat(primary: Color, secondary: Color, pattern: int) -> ShaderMaterial:
+static func _make_tripo_jersey_shader_mat(primary: Color, secondary: Color, pattern: int, wetness := 0.0, captain := false) -> ShaderMaterial:
 	if _tripo_jersey_shader == null:
 		_tripo_jersey_shader = Shader.new()
 		_tripo_jersey_shader.code = """
@@ -696,6 +729,8 @@ render_mode cull_back, depth_draw_opaque;
 uniform vec4 col_primary : source_color = vec4(0.8, 0.1, 0.1, 1.0);
 uniform vec4 col_secondary : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform int pattern_id = 0;
+uniform float wetness = 0.0;
+uniform float is_captain = 0.0;
 varying vec3 v_pos;
 void vertex() {
 	v_pos = VERTEX;
@@ -703,6 +738,7 @@ void vertex() {
 void fragment() {
 	float x = v_pos.x;
 	float y = v_pos.y;
+	float z = v_pos.z;
 	float m = 0.0;
 	if (pattern_id == 0) {
 		// Crisp vertical stripes
@@ -724,12 +760,57 @@ void fragment() {
 		float sides = smoothstep(0.18, 0.21, abs(x));
 		m = max(yoke, sides * 0.85);
 	}
-	// Clean contrasting collar & bottom hem trim
-	float collar = smoothstep(1.52, 1.545, y);
-	m = max(m, collar);
+	// Contrasting collar, bottom hem & sleeve cuffs
+	float collar = smoothstep(1.515, 1.542, y);
+	float cuff = step(0.28, abs(x)) * smoothstep(1.27, 1.245, y);
+	m = max(m, max(collar, cuff * 0.92));
+
 	vec3 col = mix(col_primary.rgb, col_secondary.rgb, clamp(m, 0.0, 1.0));
+
+	// Micro athletic fabric weave & subtle mesh panel relief
+	float weave = sin((x + y) * 260.0) * sin((x - y) * 260.0);
+	col *= (1.0 + weave * 0.028);
+
+	// Front club crest on left chest (z > 0.06, x around +0.078, y around 1.385)
+	if (z > 0.05) {
+		vec2 crest_uv = vec2((x - 0.078) / 0.024, (y - 1.385) / 0.028);
+		float crest_d = length(crest_uv);
+		if (crest_d < 1.0) {
+			vec3 crest_border = vec3(0.96, 0.82, 0.28);
+			vec3 crest_core = mix(col_secondary.rgb, col_primary.rgb, 0.45);
+			col = mix(crest_core, crest_border, smoothstep(0.68, 0.92, crest_d));
+		}
+		// Clean sponsor emblem bar on front chest
+		float sp_x = abs(x);
+		float sp_y = abs(y - 1.265);
+		if (sp_x < 0.095 && sp_y < 0.022) {
+			float sp_bar = smoothstep(0.022, 0.015, sp_y) * smoothstep(0.095, 0.085, sp_x);
+			float lum = dot(col, vec3(0.299, 0.587, 0.114));
+			vec3 sp_col = lum > 0.55 ? vec3(0.08, 0.10, 0.16) : vec3(0.96, 0.98, 1.0);
+			float stripe_cut = step(0.005, abs(y - 1.265));
+			col = mix(col, sp_col, sp_bar * (0.45 + 0.45 * stripe_cut));
+		}
+	}
+
+	// Captain armband on left sleeve
+	if (is_captain > 0.5 && x > 0.21 && x < 0.36 && y > 1.30 && y < 1.375) {
+		vec3 cap_col = vec3(0.98, 0.82, 0.12);
+		float cap_stripe = 1.0 - smoothstep(0.006, 0.012, abs(y - 1.337));
+		col = mix(cap_col, vec3(0.10, 0.12, 0.16), cap_stripe * 0.85);
+	}
+
+	// Rain / sweat darkening & specular sheen
+	float wet = clamp(wetness, 0.0, 1.0);
+	col *= mix(1.0, 0.82, wet);
+
+	// Soft Fresnel rim to pop players cleanly against turf
+	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float rim = pow(1.0 - ndv, 3.0) * 0.22;
+	EMISSION = mix(col, vec3(0.85, 0.94, 1.0), 0.35) * rim;
+
 	ALBEDO = col;
-	ROUGHNESS = 0.84;
+	ROUGHNESS = clamp(mix(0.82, 0.32, wet) - weave * 0.03, 0.22, 0.94);
+	SPECULAR = mix(0.32, 0.72, wet);
 	METALLIC = 0.0;
 }
 """
@@ -738,7 +819,35 @@ void fragment() {
 	mat.set_shader_parameter("col_primary", primary)
 	mat.set_shader_parameter("col_secondary", secondary)
 	mat.set_shader_parameter("pattern_id", pattern % 5)
+	mat.set_shader_parameter("wetness", clampf(wetness, 0.0, 1.0))
+	mat.set_shader_parameter("is_captain", 1.0 if captain else 0.0)
 	return mat
+
+
+func set_captain(cap: bool) -> void:
+	is_captain = cap
+	if _jersey_shader_mat != null:
+		_jersey_shader_mat.set_shader_parameter("is_captain", 1.0 if cap else 0.0)
+
+
+func set_wetness(w: float) -> void:
+	_wetness = clampf(w, 0.0, 1.0)
+	if _jersey_shader_mat != null:
+		_jersey_shader_mat.set_shader_parameter("wetness", _wetness)
+	if _skin_mat_ref != null:
+		_skin_mat_ref.roughness = lerpf(0.62, 0.28, _wetness)
+		_skin_mat_ref.metallic_specular = lerpf(0.35, 0.72, _wetness)
+
+
+func apply_distance_lod(cam_dist: float, gfx_q: String) -> void:
+	if _dorsal_root != null:
+		_dorsal_root.visible = (cam_dist < (42.0 if gfx_q == "bajo" else 68.0)) and not is_sliding()
+	if _main_mesh_inst != null:
+		if gfx_q == "bajo":
+			_main_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			var max_sh := 48.0 if gfx_q == "medio" else 92.0
+			_main_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cam_dist <= max_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func _slice_tripo_anim(src: Animation, t_start: float, t_end: float, loop_m: Animation.LoopMode) -> Animation:
