@@ -115,9 +115,13 @@ const GLOVE_COLORS := [
 
 static var _kit_tex_cache: Dictionary = {}
 static var _glb_scene: PackedScene = null
+static var _gk_glb_scene: PackedScene = null
+static var _pro_glb_scene: PackedScene = null
 static var _glb_checked: bool = false
 
 const GLB_MODEL_PATH := "res://assets/models/footballer_rigged.glb"
+const GK_GLB_MODEL_PATH := "res://assets/models/goalkeeper_rigged.glb"
+const PRO_GLB_MODEL_PATH := "res://assets/models/footballer_pro_rigged.glb"
 const SKIN_MOD_TINTS := [
 	Color(1.02, 0.99, 0.96),
 	Color(0.96, 0.88, 0.80),
@@ -127,6 +131,7 @@ const SKIN_MOD_TINTS := [
 ]
 
 var _use_glb_rig: bool = false
+var _is_tripo_rig: bool = false
 var _skel: Skeleton3D = null
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
@@ -186,10 +191,14 @@ func setup_character(
 	facing_dir = Vector3(1.0 if team_id == 0 else -1.0, 0.0, 0.0)
 	if not _glb_checked:
 		_glb_checked = true
+		if ResourceLoader.exists(GK_GLB_MODEL_PATH):
+			_gk_glb_scene = load(GK_GLB_MODEL_PATH) as PackedScene
+		if ResourceLoader.exists(PRO_GLB_MODEL_PATH):
+			_pro_glb_scene = load(PRO_GLB_MODEL_PATH) as PackedScene
 		if ResourceLoader.exists(GLB_MODEL_PATH):
 			_glb_scene = load(GLB_MODEL_PATH) as PackedScene
 
-	if _glb_scene != null:
+	if (is_goalkeeper and _gk_glb_scene != null) or (not is_goalkeeper and _pro_glb_scene != null) or _glb_scene != null:
 		_build_glb_character(kit_primary, kit_secondary, pattern, skin_idx, boot_col)
 	else:
 		_build_athletic_mesh(kit_primary, kit_secondary, pattern, skin, hair_col, hair_style, boot_col, glove_col)
@@ -377,26 +386,52 @@ func _build_glb_character(
 	_body_pivot = Node3D.new()
 	_visual_root.add_child(_body_pivot)
 
-	var rig_inst := _glb_scene.instantiate() as Node3D
-	rig_inst.scale = Vector3(1.16, 1.16, 1.16) # ~2.09m broadcast athletic height
+	var chosen_sc: PackedScene = _glb_scene
+	_is_tripo_rig = false
+	if is_goalkeeper and _gk_glb_scene != null:
+		chosen_sc = _gk_glb_scene
+		_is_tripo_rig = true
+	elif not is_goalkeeper and _pro_glb_scene != null:
+		chosen_sc = _pro_glb_scene
+		_is_tripo_rig = true
+
+	var rig_inst := chosen_sc.instantiate() as Node3D
+	rig_inst.scale = Vector3(1.12, 1.12, 1.12) if _is_tripo_rig else Vector3(1.16, 1.16, 1.16)
 	_body_pivot.add_child(rig_inst)
 
 	_skel = rig_inst.find_child("Skeleton3D", true, false) as Skeleton3D
 	_anim_player = rig_inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	var mesh_inst := rig_inst.find_child("char1", true, false) as MeshInstance3D
+	var mesh_inst: MeshInstance3D = rig_inst.find_child("char1", true, false) as MeshInstance3D
+	if mesh_inst == null:
+		var all_m := rig_inst.find_children("*", "MeshInstance3D", true, false)
+		if not all_m.is_empty():
+			mesh_inst = all_m[0] as MeshInstance3D
 
-	# Apply 5 club-accurate kit materials to the decimated humanoid surfaces
+	# Apply club-accurate kit materials (1-surface Tripo baked mesh OR 5-surface legacy mesh)
 	if mesh_inst != null and mesh_inst.mesh != null:
 		var surf_cnt := mesh_inst.get_surface_override_material_count()
-		# Surface 0: Original face/hair/skin texture with subtle per-player skin tone modulation
-		if surf_cnt > 0:
+		if _is_tripo_rig and surf_cnt == 1:
+			var orig_tripo := mesh_inst.mesh.surface_get_material(0)
+			if orig_tripo is StandardMaterial3D:
+				var tm := (orig_tripo as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var tint_base := primary.lerp(Color.WHITE, 0.34)
+				if is_goalkeeper:
+					tint_base = Color(0.18, 0.88, 0.56).lerp(Color.WHITE, 0.25) if team_id == 0 else Color(0.96, 0.78, 0.16).lerp(Color.WHITE, 0.25)
+				tm.albedo_color = tint_base
+				tm.roughness = 0.72
+				tm.metallic = 0.0
+				tm.rim_enabled = false
+				tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				tm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				mesh_inst.set_surface_override_material(0, tm)
+		elif surf_cnt > 0:
 			var orig_m := mesh_inst.mesh.surface_get_material(0)
 			if orig_m is StandardMaterial3D:
 				var skin_m := (orig_m as StandardMaterial3D).duplicate() as StandardMaterial3D
 				skin_m.albedo_color = SKIN_MOD_TINTS[skin_idx % SKIN_MOD_TINTS.size()]
 				skin_m.roughness = 0.62
 				mesh_inst.set_surface_override_material(0, skin_m)
-		# Surface 1: Smooth matte woven club jersey (no rim-light facet patches across shoulders)
+		# Surface 1: Smooth matte woven club jersey (legacy 5-surface GLB)
 		if surf_cnt > 1:
 			var j_col := Color(0.14, 0.78, 0.42) if is_goalkeeper else primary
 			var mat_jersey := StandardMaterial3D.new()
@@ -454,28 +489,42 @@ func _build_glb_character(
 			mat_boots.metallic = 0.12
 			mesh_inst.set_surface_override_material(4, mat_boots)
 
-	# Cache bone indices & attach clean flush back jersey number to Spine
+	# Cache bone indices (supports both Tripo 78-bone & Mixamo 24-bone rigs)
 	if _skel != null:
-		_b_hips = _skel.find_bone("Hips")
-		_b_spine = _skel.find_bone("Spine")
-		_b_spine01 = _skel.find_bone("Spine01")
-		_b_head = _skel.find_bone("Head")
-		_b_l_arm = _skel.find_bone("LeftArm")
-		_b_l_fore = _skel.find_bone("LeftForeArm")
-		_b_r_arm = _skel.find_bone("RightArm")
-		_b_r_fore = _skel.find_bone("RightForeArm")
-		_b_l_upleg = _skel.find_bone("LeftUpLeg")
-		_b_l_leg = _skel.find_bone("LeftLeg")
-		_b_r_upleg = _skel.find_bone("RightUpLeg")
-		_b_r_leg = _skel.find_bone("RightLeg")
+		if _is_tripo_rig:
+			_b_hips = _skel.find_bone("Hip")
+			_b_spine = _skel.find_bone("Spine02")
+			_b_spine01 = _skel.find_bone("Spine01")
+			_b_head = _skel.find_bone("Head")
+			_b_l_arm = _skel.find_bone("L_Upperarm")
+			_b_l_fore = _skel.find_bone("L_Forearm")
+			_b_r_arm = _skel.find_bone("R_Upperarm")
+			_b_r_fore = _skel.find_bone("R_Forearm")
+			_b_l_upleg = _skel.find_bone("L_Thigh")
+			_b_l_leg = _skel.find_bone("L_Calf")
+			_b_r_upleg = _skel.find_bone("R_Thigh")
+			_b_r_leg = _skel.find_bone("R_Calf")
+		else:
+			_b_hips = _skel.find_bone("Hips")
+			_b_spine = _skel.find_bone("Spine")
+			_b_spine01 = _skel.find_bone("Spine01")
+			_b_head = _skel.find_bone("Head")
+			_b_l_arm = _skel.find_bone("LeftArm")
+			_b_l_fore = _skel.find_bone("LeftForeArm")
+			_b_r_arm = _skel.find_bone("RightArm")
+			_b_r_fore = _skel.find_bone("RightForeArm")
+			_b_l_upleg = _skel.find_bone("LeftUpLeg")
+			_b_l_leg = _skel.find_bone("LeftLeg")
+			_b_r_upleg = _skel.find_bone("RightUpLeg")
+			_b_r_leg = _skel.find_bone("RightLeg")
 
 		var spine_att := BoneAttachment3D.new()
-		spine_att.bone_name = "Spine"
+		spine_att.bone_name = "Spine02" if _is_tripo_rig else "Spine"
 		_skel.add_child(spine_att)
 
-		# Compensate Armature's 0.01 cm->m scale so back number sits cleanly in meters
+		# Compensate legacy Mixamo Armature's 0.01 cm->m scale (Tripo rig is already in meters!)
 		var decal_root := Node3D.new()
-		decal_root.scale = Vector3(100.0, 100.0, 100.0)
+		decal_root.scale = Vector3.ONE if _is_tripo_rig else Vector3(100.0, 100.0, 100.0)
 		spine_att.add_child(decal_root)
 
 		var num_col := Color(0.98, 0.99, 1.0) if primary.get_luminance() < 0.56 else Color(0.08, 0.11, 0.17)
@@ -1197,11 +1246,19 @@ func reset_pose() -> void:
 
 
 func _play_glb_anim(anim_name: String, blend := 0.14) -> void:
-	if _anim_player == null or not _anim_player.has_animation(anim_name):
+	if _anim_player == null:
 		return
-	if _current_anim != anim_name:
-		_anim_player.play(anim_name, blend)
-		_current_anim = anim_name
+	var target := anim_name
+	if not _anim_player.has_animation(target):
+		if target == "run" and _anim_player.has_animation("walk"):
+			target = "walk"
+		elif target == "idle" and _anim_player.has_animation("walk"):
+			target = "walk"
+		else:
+			return
+	if _current_anim != target:
+		_anim_player.play(target, blend)
+		_current_anim = target
 
 
 func _add_bone_rot(bone_idx: int, euler: Vector3) -> void:
