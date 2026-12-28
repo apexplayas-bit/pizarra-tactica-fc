@@ -148,6 +148,9 @@ var _b_l_upleg: int = -1
 var _b_l_leg: int = -1
 var _b_r_upleg: int = -1
 var _b_r_leg: int = -1
+var _b_l_hand: int = -1
+var _b_r_hand: int = -1
+var _tripo_scale: float = 1.22
 
 
 func setup_character(
@@ -530,45 +533,90 @@ func _build_glb_character(
 			_b_r_upleg = _skel.find_bone("RightUpLeg")
 			_b_r_leg = _skel.find_bone("RightLeg")
 
-		var spine_att := BoneAttachment3D.new()
-		spine_att.bone_name = "Spine02" if _is_tripo_rig else "Spine"
-		_skel.add_child(spine_att)
-
-		# Compensate legacy Mixamo Armature's 0.01 cm->m scale (Tripo rig is already in meters!)
-		var decal_root := Node3D.new()
-		decal_root.scale = Vector3.ONE if _is_tripo_rig else Vector3(100.0, 100.0, 100.0)
-		spine_att.add_child(decal_root)
-
 		var num_col := Color(0.98, 0.99, 1.0) if primary.get_luminance() < 0.56 else Color(0.08, 0.11, 0.17)
+		if _is_tripo_rig:
+			# Mount straight on _body_pivot so Tripo Spine02 bone axes never tilt or oversize the decal
+			var d_tripo := Node3D.new()
+			_body_pivot.add_child(d_tripo)
+			_back_num_lbl = Label3D.new()
+			_back_num_lbl.font_size = 46
+			_back_num_lbl.outline_size = 4
+			_back_num_lbl.modulate = num_col
+			_back_num_lbl.pixel_size = 0.0020
+			_back_num_lbl.position = Vector3(0.0, 1.44, -0.22)
+			_back_num_lbl.rotation_degrees = Vector3(0, 180, 0)
+			d_tripo.add_child(_back_num_lbl)
 
-		# Clean back jersey number & surname (removed flat floating chest quad that clipped the torso)
-		_back_num_lbl = Label3D.new()
-		_back_num_lbl.font_size = 64
-		_back_num_lbl.outline_size = 6
-		_back_num_lbl.modulate = num_col
-		_back_num_lbl.pixel_size = 0.0032
-		_back_num_lbl.position = Vector3(0.0, -0.09, -0.158)
-		_back_num_lbl.rotation_degrees = Vector3(0, 180, 0)
-		decal_root.add_child(_back_num_lbl)
+			_back_name_lbl = Label3D.new()
+			_back_name_lbl.font_size = 22
+			_back_name_lbl.outline_size = 3
+			_back_name_lbl.modulate = num_col
+			_back_name_lbl.pixel_size = 0.0014
+			_back_name_lbl.position = Vector3(0.0, 1.56, -0.22)
+			_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
+			d_tripo.add_child(_back_name_lbl)
 
-		_back_name_lbl = Label3D.new()
-		_back_name_lbl.font_size = 26
-		_back_name_lbl.outline_size = 4
-		_back_name_lbl.modulate = num_col
-		_back_name_lbl.pixel_size = 0.0021
-		_back_name_lbl.position = Vector3(0.0, 0.04, -0.158)
-		_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
-		decal_root.add_child(_back_name_lbl)
+			# Clean low-poly athletic hair cap attached to Head bone so players don't look bald
+			var h_att := BoneAttachment3D.new()
+			h_att.bone_name = "Head"
+			_skel.add_child(h_att)
+			var hair_m := MeshInstance3D.new()
+			var hsph := SphereMesh.new()
+			hsph.radius = 0.095
+			hsph.height = 0.11
+			hsph.radial_segments = 14
+			hsph.rings = 8
+			hair_m.mesh = hsph
+			var hmat := StandardMaterial3D.new()
+			hmat.albedo_color = HAIR_COLORS[(jersey_number + skin_idx) % HAIR_COLORS.size()]
+			hmat.roughness = 0.85
+			hmat.metallic = 0.0
+			hair_m.material_override = hmat
+			hair_m.position = Vector3(0.0, 0.11, -0.015)
+			h_att.add_child(hair_m)
+		else:
+			var spine_att := BoneAttachment3D.new()
+			spine_att.bone_name = "Spine"
+			_skel.add_child(spine_att)
+			var decal_root := Node3D.new()
+			decal_root.scale = Vector3(100.0, 100.0, 100.0)
+			spine_att.add_child(decal_root)
+
+			_back_num_lbl = Label3D.new()
+			_back_num_lbl.font_size = 64
+			_back_num_lbl.outline_size = 6
+			_back_num_lbl.modulate = num_col
+			_back_num_lbl.pixel_size = 0.0032
+			_back_num_lbl.position = Vector3(0.0, -0.09, -0.158)
+			_back_num_lbl.rotation_degrees = Vector3(0, 180, 0)
+			decal_root.add_child(_back_num_lbl)
+
+			_back_name_lbl = Label3D.new()
+			_back_name_lbl.font_size = 26
+			_back_name_lbl.outline_size = 4
+			_back_name_lbl.modulate = num_col
+			_back_name_lbl.pixel_size = 0.0021
+			_back_name_lbl.position = Vector3(0.0, 0.04, -0.158)
+			_back_name_lbl.rotation_degrees = Vector3(0, 180, 0)
+			decal_root.add_child(_back_name_lbl)
 		_refresh_back_labels()
 
-	# Configure native run/walk animations for manual synchronized stepping
+	# Configure native run/walk/idle loops & one-shot action clips (no loop)
+	if _is_tripo_rig and _skel != null:
+		_b_l_hand = _skel.find_bone("L_Hand")
+		_b_r_hand = _skel.find_bone("R_Hand")
 	if _anim_player != null:
 		_anim_player.callback_mode_process = AnimationPlayer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		for aname in ["run", "walk"]:
+		for aname in ["run", "walk", "idle"]:
 			if _anim_player.has_animation(aname):
 				var anim := _anim_player.get_animation(aname)
 				if anim != null:
 					anim.loop_mode = Animation.LOOP_LINEAR
+		for one_shot in ["RemateCabeza", "Barrida", "SaqueBanda"]:
+			if _anim_player.has_animation(one_shot):
+				var os_anim := _anim_player.get_animation(one_shot)
+				if os_anim != null:
+					os_anim.loop_mode = Animation.LOOP_NONE
 		if _anim_player.has_animation("walk"):
 			_anim_player.play("walk")
 			_anim_player.seek(0.0, true)
@@ -1166,11 +1214,11 @@ func trigger_kick(is_shot := false) -> void:
 
 
 func trigger_tackle() -> void:
-	_tackle_timer = 0.44
+	_tackle_timer = 1.15 if (_is_tripo_rig and _anim_player != null and _anim_player.has_animation("Barrida")) else 0.44
 
 
 func trigger_header() -> void:
-	_header_timer = 0.48
+	_header_timer = 1.29 if (_is_tripo_rig and _anim_player != null and _anim_player.has_animation("RemateCabeza")) else 0.48
 
 
 func trigger_skill_move() -> void:
@@ -1189,7 +1237,15 @@ func trigger_dive(lateral_dir: float, height_mode: int = 1) -> void:
 
 
 func trigger_throw_in() -> void:
-	_throw_timer = 0.56
+	_throw_timer = 1.58 if (_is_tripo_rig and _anim_player != null and _anim_player.has_animation("SaqueBanda")) else 0.56
+
+
+func get_throw_hands_world_pos() -> Vector3:
+	if _skel != null and _b_l_hand >= 0 and _b_r_hand >= 0:
+		var l_pos := _skel.global_transform * _skel.get_bone_global_pose(_b_l_hand).origin
+		var r_pos := _skel.global_transform * _skel.get_bone_global_pose(_b_r_hand).origin
+		return (l_pos + r_pos) * 0.5
+	return global_position + Vector3(0.0, 1.95, 0.0) + facing_dir.normalized() * 0.25
 
 
 func trigger_corner_kick() -> void:
@@ -1231,6 +1287,10 @@ func apply_shoulder_nudge(dir: Vector3, strength: float) -> void:
 func reset_pose() -> void:
 	_kick_timer = 0.0
 	_tackle_timer = 0.0
+	_header_timer = 0.0
+	_throw_timer = 0.0
+	_corner_timer = 0.0
+	_complain_timer = 0.0
 	_skill_timer = 0.0
 	_dive_timer = 0.0
 	_stumble_timer = 0.0
@@ -1341,14 +1401,48 @@ func _update_glb_animation(delta: float, horiz_speed: float, celebrating: bool, 
 			_body_pivot.rotation = Vector3(0.09 if _kick_is_shot else 0.06, 0.0, 0.0)
 			_lock_tripo_root()
 			return
-		if _tackle_timer > 0.0:
-			_tackle_timer = maxf(0.0, _tackle_timer - delta)
-			_play_glb_anim("run", 0.08)
-			var t_arc := sin((1.0 - _tackle_timer / 0.44) * PI)
-			_body_pivot.position.y = -0.32 * t_arc
-			_body_pivot.rotation.x = -0.95 * t_arc
-			_body_pivot.rotation.z = 0.0
+		if _header_timer > 0.0 and _anim_player != null and _anim_player.has_animation("RemateCabeza"):
+			_header_timer = maxf(0.0, _header_timer - delta)
+			_play_glb_anim("RemateCabeza", 0.10)
+			_anim_player.advance(delta)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 10.0))
+			_body_pivot.rotation = Vector3.ZERO
 			_lock_tripo_root()
+			if _header_timer <= 0.0:
+				_play_glb_anim("run" if horiz_speed > 5.4 else "idle", 0.15)
+			return
+		if _throw_timer > 0.0 and _anim_player != null and _anim_player.has_animation("SaqueBanda"):
+			_throw_timer = maxf(0.0, _throw_timer - delta)
+			_play_glb_anim("SaqueBanda", 0.10)
+			_anim_player.advance(delta)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 10.0))
+			_body_pivot.rotation = Vector3.ZERO
+			_lock_tripo_root()
+			if _throw_timer <= 0.0:
+				_play_glb_anim("idle", 0.15)
+			return
+		if _tackle_timer > 0.0:
+			var prev_tk := _tackle_timer
+			_tackle_timer = maxf(0.0, _tackle_timer - delta)
+			if _anim_player != null and _anim_player.has_animation("Barrida"):
+				_play_glb_anim("Barrida", 0.08)
+				_anim_player.advance(delta * 1.63) # Snappy 1.15s playback of 1.88s Barrida clip
+				_body_pivot.position.y = 0.0
+				_body_pivot.rotation = Vector3.ZERO
+				# Allow Barrida's Hip slide forward; on finish transfer 0.57 * scale so player never snaps back!
+				if prev_tk > 0.0 and _tackle_timer <= 0.0:
+					position += facing_dir.normalized() * (0.57 * _tripo_scale)
+					position.x = clampf(position.x, -46.0, 46.0)
+					position.z = clampf(position.z, -30.0, 30.0)
+					_lock_tripo_root()
+					_play_glb_anim("run" if horiz_speed > 5.4 else "idle", 0.15)
+			else:
+				_play_glb_anim("run", 0.08)
+				var t_arc := sin((1.0 - _tackle_timer / 0.44) * PI)
+				_body_pivot.position.y = -0.32 * t_arc
+				_body_pivot.rotation.x = -0.95 * t_arc
+				_body_pivot.rotation.z = 0.0
+				_lock_tripo_root()
 			return
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, minf(1.0, delta * 14.0))
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, minf(1.0, delta * 14.0))

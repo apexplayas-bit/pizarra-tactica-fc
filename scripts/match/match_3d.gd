@@ -400,21 +400,21 @@ func _build_environment_and_lights() -> void:
 			sky_mat.ground_horizon_color = Color(0.42, 0.62, 0.72)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env.ambient_light_color = Color(0.74, 0.84, 0.96)
-			env.ambient_light_energy = 0.40
-			sun.light_color = Color(1.0, 0.97, 0.88)
-			sun.light_energy = 1.08
+			env.ambient_light_energy = 0.36
+			sun.light_color = Color(1.0, 0.97, 0.90)
+			sun.light_energy = 0.88
 			sun.rotation_degrees = Vector3(-48, 36, 0)
 
 	# Broadcast color grading (crisp TV contrast & vibrant turf without blowing highlights)
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.07
+	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.12
 
 	# Opposite-angle shadowless fill light so players' shaded sides keep 3D muscle & kit contour
 	var fill_light := DirectionalLight3D.new()
 	fill_light.shadow_enabled = false
 	fill_light.light_color = Color(0.76, 0.86, 1.0) if weather != "atardecer" else Color(0.95, 0.78, 0.68)
-	fill_light.light_energy = 0.28 if weather != "noche" else 0.34
+	fill_light.light_energy = 0.22 if weather == "soleado" else (0.26 if weather != "noche" else 0.34)
 	fill_light.rotation_degrees = Vector3(-34, -142, 0)
 
 	sky.sky_material = sky_mat
@@ -2158,6 +2158,7 @@ func _execute_set_piece() -> void:
 	elif sp_type == "throw_in":
 		if sp_taker != null:
 			sp_taker.trigger_throw_in()
+			ball.global_position = sp_taker.get_throw_hands_world_pos()
 		var in_z := -signf(sp_spot.z)
 		var dir := Vector3(sp_aim * 0.85 + attack_dir * 0.35, 0.0, in_z).normalized()
 		ball.kick(Vector3(dir.x * 16.0 * pwr_mult, 4.2, dir.z * 16.0 * pwr_mult), sp_taker, 0.20, false)
@@ -3855,34 +3856,57 @@ func _ensure_referee_node() -> void:
 	var skin_m := StandardMaterial3D.new()
 	skin_m.albedo_color = Color(0.84, 0.65, 0.48)
 	skin_m.roughness = 0.68
+	var hair_m := StandardMaterial3D.new()
+	hair_m.albedo_color = Color(0.10, 0.09, 0.08)
+	hair_m.roughness = 0.86
+	# Legs (rounded black shorts/socks)
 	var leg_l := MeshInstance3D.new()
-	var l_cyl := CylinderMesh.new()
-	l_cyl.top_radius = 0.10; l_cyl.bottom_radius = 0.08; l_cyl.height = 0.85
-	leg_l.mesh = l_cyl; leg_l.material_override = black_m; leg_l.position = Vector3(-0.13, 0.42, 0.0)
+	var l_cap := CapsuleMesh.new()
+	l_cap.radius = 0.085; l_cap.height = 0.86
+	leg_l.mesh = l_cap; leg_l.material_override = black_m; leg_l.position = Vector3(-0.12, 0.43, 0.0)
 	_ref_node.add_child(leg_l)
 	var leg_r := MeshInstance3D.new()
-	leg_r.mesh = l_cyl; leg_r.material_override = black_m; leg_r.position = Vector3(0.13, 0.42, 0.0)
+	leg_r.mesh = l_cap; leg_r.material_override = black_m; leg_r.position = Vector3(0.12, 0.43, 0.0)
 	_ref_node.add_child(leg_r)
+	# Sleek rounded athletic torso (bright referee yellow)
 	var torso := MeshInstance3D.new()
-	var t_box := BoxMesh.new()
-	t_box.size = Vector3(0.46, 0.64, 0.24)
-	torso.mesh = t_box; torso.material_override = shirt_m; torso.position = Vector3(0.0, 1.15, 0.0)
+	var t_cap := CapsuleMesh.new()
+	t_cap.radius = 0.20; t_cap.height = 0.78
+	torso.mesh = t_cap; torso.material_override = shirt_m; torso.position = Vector3(0.0, 1.14, 0.0)
+	torso.scale = Vector3(1.12, 1.0, 0.72)
 	_ref_node.add_child(torso)
+	# Rounded arms
+	var a_cap := CapsuleMesh.new()
+	a_cap.radius = 0.055; a_cap.height = 0.56
+	var arm_l := MeshInstance3D.new()
+	arm_l.mesh = a_cap; arm_l.material_override = shirt_m; arm_l.position = Vector3(-0.27, 1.16, 0.0)
+	arm_l.rotation_degrees = Vector3(0.0, 0.0, 10.0)
+	_ref_node.add_child(arm_l)
+	var arm_r := MeshInstance3D.new()
+	arm_r.mesh = a_cap; arm_r.material_override = shirt_m; arm_r.position = Vector3(0.27, 1.16, 0.0)
+	arm_r.rotation_degrees = Vector3(0.0, 0.0, -10.0)
+	_ref_node.add_child(arm_r)
+	# Head + athletic hair cap
 	var head := MeshInstance3D.new()
 	var h_sph := SphereMesh.new()
-	h_sph.radius = 0.16; h_sph.height = 0.32
+	h_sph.radius = 0.14; h_sph.height = 0.28
 	head.mesh = h_sph; head.material_override = skin_m; head.position = Vector3(0.0, 1.66, 0.0)
 	_ref_node.add_child(head)
-	# Animated 3D yellow/red card held above referee's head
+	var hair := MeshInstance3D.new()
+	var hr_sph := SphereMesh.new()
+	hr_sph.radius = 0.144; hr_sph.height = 0.16
+	hair.mesh = hr_sph; hair.material_override = hair_m; hair.position = Vector3(0.0, 1.72, -0.015)
+	_ref_node.add_child(hair)
+	# Animated 3D yellow/red card held above referee's right hand
 	_ref_card_mesh = MeshInstance3D.new()
 	var cm := BoxMesh.new()
-	cm.size = Vector3(0.24, 0.34, 0.03)
+	cm.size = Vector3(0.20, 0.28, 0.025)
 	_ref_card_mesh.mesh = cm
 	_ref_card_mat = StandardMaterial3D.new()
 	_ref_card_mat.albedo_color = Color(0.98, 0.86, 0.10)
 	_ref_card_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ref_card_mesh.material_override = _ref_card_mat
-	_ref_card_mesh.position = Vector3(0.36, 2.08, 0.0)
+	_ref_card_mesh.position = Vector3(0.32, 1.96, 0.05)
 	_ref_card_mesh.visible = false
 	_ref_node.add_child(_ref_card_mesh)
 
@@ -3918,12 +3942,12 @@ func _show_referee_card(offender: Footballer3D, is_red: bool) -> void:
 			_card_banner = PanelContainer.new()
 			_card_banner.anchor_left = 0.5
 			_card_banner.anchor_right = 0.5
-			_card_banner.anchor_top = 0.16
-			_card_banner.anchor_bottom = 0.16
-			_card_banner.offset_left = -220
-			_card_banner.offset_right = 220
+			_card_banner.anchor_top = 0.34
+			_card_banner.anchor_bottom = 0.34
+			_card_banner.offset_left = -205
+			_card_banner.offset_right = 205
 			_card_banner.offset_top = 0
-			_card_banner.offset_bottom = 48
+			_card_banner.offset_bottom = 40
 			_card_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hud_layer.add_child(_card_banner)
 			_card_banner_lbl = Label.new()
@@ -3931,9 +3955,9 @@ func _show_referee_card(offender: Footballer3D, is_red: bool) -> void:
 			_card_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			_card_banner.add_child(_card_banner_lbl)
 		var col := Color(0.95, 0.18, 0.20) if is_red else Color(0.98, 0.82, 0.12)
-		_card_banner.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.08, 0.14, 0.94), col, 10, 14, 8, 2))
+		_card_banner.add_theme_stylebox_override("panel", UiTheme.make_panel_style(Color(0.06, 0.08, 0.14, 0.94), col, 10, 14, 6, 2))
 		_card_banner_lbl.text = "%s  #%d %s" % ["🟥 EXPULSIÓN — ROJA" if is_red else "🟨 TARJETA AMARILLA", offender.jersey_number, offender.player_name]
-		UiTheme.style_heading(_card_banner_lbl, 16, col)
+		UiTheme.style_heading(_card_banner_lbl, 14, col)
 		_card_banner.visible = true
 		_card_banner_timer = 2.8
 
